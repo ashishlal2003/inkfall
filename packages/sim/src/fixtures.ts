@@ -28,17 +28,17 @@ export const towerA: Layout = {
 
 /** Collapse log: four quick shots topple the crown, then the tower keeps tumbling. Chaotic, so a strict determinism test. */
 export const shotsA: Shot[] = [
-  { tick: 60, angle: 12, power: 80 },
-  { tick: 120, angle: 12, power: 80 },
-  { tick: 180, angle: 12, power: 80 },
-  { tick: 240, angle: 12, power: 80 },
+  { tick: 60, angle: 15, power: 100 },
+  { tick: 120, angle: 15, power: 100 },
+  { tick: 180, angle: 15, power: 100 },
+  { tick: 240, angle: 15, power: 100 },
   { tick: 600, angle: 10, power: 100 },
 ];
 
 /** Survival log: shots that mostly miss or glance off. The tower should stand for the full 45 s. */
 export const shotsB: Shot[] = [
-  { tick: 90, angle: 2, power: 60 },
-  { tick: 600, angle: 5, power: 60 },
+  { tick: 90, angle: 3, power: 50 },
+  { tick: 600, angle: 6, power: 50 },
 ];
 
 export const FIXTURES = [

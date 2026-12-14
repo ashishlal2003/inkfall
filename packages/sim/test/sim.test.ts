@@ -45,7 +45,7 @@ describe("replay", () => {
   });
 });
 
-import { inkUsed, MIN_STROKE_INK, settleCheck, validateLayout, ZONE } from "../src";
+import { inkUsed, MIN_STROKE_INK, ROUNDS, settleCheck, validateLayout, ZONE } from "../src";
 
 describe("rules", () => {
   it("towerA passes validation and settling in round 3 (enough ink)", () => {
@@ -53,9 +53,12 @@ describe("rules", () => {
     expect(settleCheck(towerA, 2).ok).toBe(true);
   });
   it("rejects too much ink", () => {
-    const extra = { ...towerA, strokes: [...towerA.strokes, [[200, 300], [450, 300]] as [number, number][]] };
-    expect(inkUsed(towerA.strokes)).toBeLessThan(900);
-    expect(inkUsed(extra.strokes)).toBeGreaterThan(900);
+    const budget = ROUNDS[0]!.ink;
+    const zig: [number, number][] = [];
+    for (let i = 0; i < 20; i++) zig.push([i % 2 ? 600 : 100, 300 + i]);
+    const extra = { ...towerA, strokes: [...towerA.strokes, zig] };
+    expect(inkUsed(towerA.strokes)).toBeLessThan(budget);
+    expect(inkUsed(extra.strokes)).toBeGreaterThan(budget);
     expect(validateLayout(towerA, 0).ok).toBe(true);
     expect(validateLayout(extra, 0).ok).toBe(false);
   });

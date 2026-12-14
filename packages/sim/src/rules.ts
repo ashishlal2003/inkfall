@@ -2,7 +2,11 @@ import type { Pt } from "./strokes";
 import type { Layout } from "./types";
 
 /** Build zone, in build-screen pixels. Ground is at y = 360 (see world.ts). */
-export const ZONE = { x0: 130, x1: 620, groundY: 360 } as const;
+export const ZONE = { x0: 30, x1: 620, groundY: 360 } as const;
+/** Where every shot starts (left edge of each panel), and its speed per power point in m/s. Shared with the aim preview. */
+export const LAUNCH_X_PX = 14;
+export const LAUNCH_Y_PX = 330;
+export const SPEED_PER_POWER = 0.14;
 /** A crown must start above this line, and a crown below it for 2 s loses the round. */
 export const MIN_CROWN_Y = 190;
 export const MIN_CROWN_TICKS = 2 * 60;
@@ -21,9 +25,9 @@ export interface RoundConfig {
   shot: string;
 }
 export const ROUNDS: readonly RoundConfig[] = [
-  { mat: "Pencil", ink: 900, ammo: 5, shot: "Pebble" },
-  { mat: "Ink", ink: 1400, ammo: 5, shot: "Cannonball" },
-  { mat: "Stone", ink: 1900, ammo: 6, shot: "Bomb" },
+  { mat: "Pencil", ink: 1600, ammo: 5, shot: "Pebble" },
+  { mat: "Ink", ink: 2400, ammo: 5, shot: "Cannonball" },
+  { mat: "Stone", ink: 3200, ammo: 6, shot: "Bomb" },
 ];
 
 /** Total ink in pixels. Each stroke costs its length, but never less than MIN_STROKE_INK. */

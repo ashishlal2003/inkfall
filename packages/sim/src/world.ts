@@ -2,17 +2,16 @@ import RAPIER from "@dimforge/rapier2d-deterministic-compat";
 import { cosDeg, sinDeg } from "./math";
 import { StateHash } from "./hash";
 import { simplify, stadium, strokesTouch } from "./strokes";
-import { CROWN_RADIUS_PX, MIN_CROWN_TICKS, MIN_CROWN_Y, SETTLE_MAX_SPEED, SETTLE_TICKS, validateLayout, type Check } from "./rules";
+import { CROWN_RADIUS_PX, LAUNCH_X_PX, LAUNCH_Y_PX, SPEED_PER_POWER, MIN_CROWN_TICKS, MIN_CROWN_Y, SETTLE_MAX_SPEED, SETTLE_TICKS, validateLayout, type Check } from "./rules";
 import type { Layout, ReplayResult, Shot } from "./types";
 
 export const TICK_RATE = 60;
 export const GROUND_Y = 360; // px
 const PX_PER_M = 50;
+export const GRAVITY = 9.81; // m/s^2
 const STROKE_RADIUS_PX = 4;
 const PROJECTILE_RADIUS_PX = 9;
-const LAUNCH_X_PX = 100;
-const LAUNCH_Y_PX = 330;
-const SPEED_PER_POWER = 0.25; // m/s per power point
+const PEBBLE_DENSITY = 14;
 const SIMPLIFY_EPS_PX = 2;
 
 let ready: Promise<void> | null = null;
@@ -49,7 +48,7 @@ export class Sim {
   private belowMin = 0;
 
   constructor(layout: Layout) {
-    const world = new RAPIER.World({ x: 0, y: -9.81 });
+    const world = new RAPIER.World({ x: 0, y: -GRAVITY });
     world.timestep = 1 / TICK_RATE;
     this.world = world;
 
@@ -97,7 +96,7 @@ export class Sim {
     const p = this.world.createRigidBody(
       RAPIER.RigidBodyDesc.dynamic().setTranslation(mx(LAUNCH_X_PX), my(LAUNCH_Y_PX)).setCcdEnabled(true),
     );
-    this.world.createCollider(RAPIER.ColliderDesc.ball(mx(PROJECTILE_RADIUS_PX)).setDensity(6).setFriction(1).setRestitution(0), p);
+    this.world.createCollider(RAPIER.ColliderDesc.ball(mx(PROJECTILE_RADIUS_PX)).setDensity(PEBBLE_DENSITY).setFriction(1).setRestitution(0), p);
     const speed = power * SPEED_PER_POWER;
     p.setLinvel({ x: speed * cosDeg(angle), y: speed * sinDeg(angle) }, true);
     this.bodies.push(p);

@@ -1,10 +1,9 @@
-import { ATTACK_TICKS, ROUNDS, Sim, TICK_RATE, type Layout, type Shot } from "@inkfall/sim";
+import { ATTACK_TICKS, GRAVITY, LAUNCH_X_PX, LAUNCH_Y_PX, ROUNDS, SPEED_PER_POWER, Sim, TICK_RATE, type Layout, type Shot } from "@inkfall/sim";
 import { drawBackdrop, drawCrown, drawShots, drawStrokes, fitCanvas, toWorld } from "./draw";
 
 export type Outcome = "win" | "lose" | "draw";
 const COOLDOWN_TICKS = 30;
 const MAX_PULL_PX = 120;
-const LAUNCH = { x: 100, y: 330 }; // must match LAUNCH_*_PX in the sim
 const COUNTDOWN_S = 3;
 
 /** A scripted opponent: fires at your tower on a fixed schedule so incoming shots exist. Replaced by a real player in P3. */
@@ -154,17 +153,18 @@ export class Battle {
 
   private drawAim(ctx: CanvasRenderingContext2D) {
     const a = this.aim!;
+    // Pull line: from where you touched to where your finger is now.
     ctx.strokeStyle = "#55555f"; ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]);
     ctx.beginPath(); ctx.moveTo(a.from[0], a.from[1]); ctx.lineTo(a.to[0], a.to[1]); ctx.stroke(); ctx.setLineDash([]);
     const s = this.shotFromAim();
     if (!s) return;
-    // Preview arc (drawing only, so Math.cos/sin are fine here)
-    const rad = (s.angle * Math.PI) / 180, v = s.power * 0.25;
+    // Preview arc from the launcher dot. Same constants and formula as the sim (drawing only, so Math.cos/sin are fine here).
+    const rad = (s.angle * Math.PI) / 180, v = s.power * SPEED_PER_POWER;
     ctx.fillStyle = "#15151b";
-    for (let t = 0.05; t < 3; t += 0.08) {
-      const x = LAUNCH.x + v * Math.cos(rad) * t * 50;
-      const y = LAUNCH.y - (v * Math.sin(rad) * t - 0.5 * 9.81 * t * t) * 50;
-      if (y > 360) break;
+    for (let t = 0.04; t < 4; t += 0.06) {
+      const x = LAUNCH_X_PX + v * Math.cos(rad) * t * 50;
+      const y = LAUNCH_Y_PX - (v * Math.sin(rad) * t - 0.5 * GRAVITY * t * t) * 50;
+      if (y > 360 || x > 640) break;
       ctx.beginPath(); ctx.arc(x, y, 2, 0, Math.PI * 2); ctx.fill();
     }
   }
