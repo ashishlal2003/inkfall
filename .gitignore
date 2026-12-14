@@ -1,0 +1,18 @@
+node_modules/
+dist/
+.env
+.env.*
+.DS_Store
+*.log
+test-results/
+playwright-report/
+
+# Working notes between the owner and Claude: keep local, never commit
+CLAUDE.md
+HANDOFF.md
+NOTES.md
+notes/
+.claude/
+
+DESIGN.md
+design-reference.html
