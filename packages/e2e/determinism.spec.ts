@@ -16,7 +16,7 @@ function nodeReference(): Row[] {
 
 test("browser replay matches Node reference bit for bit", async ({ page, browserName }) => {
   const ref = nodeReference();
-  await page.goto("/");
+  await page.goto("/harness.html");
   await page.waitForFunction(() => (window as any).__inkfall !== undefined, null, { timeout: 60_000 });
   const got = (await page.evaluate(() => (window as any).__inkfall)) as Row[] | { error: string };
   expect(Array.isArray(got), JSON.stringify(got)).toBe(true);

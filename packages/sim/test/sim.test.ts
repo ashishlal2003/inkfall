@@ -44,3 +44,29 @@ describe("replay", () => {
     expect(runReplay(towerA, shotsB).crownFellAtTick).toBeNull();
   });
 });
+
+import { inkUsed, settleCheck, validateLayout, ZONE } from "../src";
+
+describe("rules", () => {
+  it("towerA passes validation and settling in round 3 (enough ink)", () => {
+    expect(validateLayout(towerA, 2).ok).toBe(true);
+    expect(settleCheck(towerA, 2).ok).toBe(true);
+  });
+  it("rejects too much ink", () => {
+    const extra = { ...towerA, strokes: [...towerA.strokes, [[200, 300], [450, 300]] as [number, number][]] };
+    expect(inkUsed(towerA.strokes)).toBeLessThan(900);
+    expect(inkUsed(extra.strokes)).toBeGreaterThan(900);
+    expect(validateLayout(towerA, 0).ok).toBe(true);
+    expect(validateLayout(extra, 0).ok).toBe(false);
+  });
+  it("rejects a floating or low crown and ink outside the zone", () => {
+    expect(validateLayout({ ...towerA, crown: { x: 320, y: 60 } }, 2).ok).toBe(false);
+    expect(validateLayout({ ...towerA, crown: { x: 320, y: 250 } }, 2).ok).toBe(false);
+    expect(validateLayout({ strokes: [[[ZONE.x0 - 5, 300], [ZONE.x0 + 20, 300]]], crown: { x: 200, y: 150 } }, 2).ok).toBe(false);
+  });
+  it("rejects a crown that slides off a tilted stick during settling", () => {
+    const stick = { strokes: [[[300, 358], [330, 200]] as [number, number][]], crown: { x: 331, y: 180 } };
+    expect(validateLayout(stick, 2).ok).toBe(true);
+    expect(settleCheck(stick, 2).ok).toBe(false);
+  });
+});

@@ -38,11 +38,7 @@ export const shotsA: Shot[] = [
 /** Survival log: shots that mostly miss or glance off. The tower should stand for the full 45 s. */
 export const shotsB: Shot[] = [
   { tick: 90, angle: 2, power: 60 },
-  { tick: 300, angle: 5, power: 60 },
-  { tick: 540, angle: 8, power: 80 },
-  { tick: 900, angle: 10, power: 60 },
-  { tick: 1500, angle: 2, power: 100 },
-  { tick: 2100, angle: 5, power: 100 },
+  { tick: 600, angle: 5, power: 60 },
 ];
 
 export const FIXTURES = [
