@@ -1,10 +1,9 @@
-import { ATTACK_TICKS, GRAVITY, LAUNCH_X_PX, LAUNCH_Y_PX, ROUNDS, SPEED_PER_POWER, Sim, TICK_RATE, type Layout, type Shot } from "@inkfall/sim";
+import { ATTACK_TICKS, GRAVITY, LAUNCH_X_PX, LAUNCH_Y_PX, ROUNDS, SETTLE_TICKS, SPEED_PER_POWER, Sim, TICK_RATE, type Layout, type Opponent, type Shot } from "@inkfall/sim";
 import { drawBackdrop, drawCrown, drawShots, drawStrokes, fitCanvas, toWorld } from "./draw";
 
 export type Outcome = "win" | "lose" | "draw";
 const COOLDOWN_TICKS = 30;
 const MAX_PULL_PX = 120;
-const COUNTDOWN_S = 3;
 
 /** A scripted opponent: fires at your tower on a fixed schedule so incoming shots exist. Replaced by a real player in P3. */
 function botShot(k: number): Shot {
@@ -16,12 +15,15 @@ function botShot(k: number): Shot {
 export interface BattleUi {
   targetCv: HTMLCanvasElement; meCv: HTMLCanvasElement; mePanel: HTMLElement;
   round: HTMLElement; time: HTMLElement; ammo: HTMLElement; msg: HTMLElement;
+  countdown: HTMLElement; oppLabel: HTMLElement;
 }
 
 export class Battle {
   private me: Sim; private target: Sim;
   private tick = 0; private acc = 0; private last = 0; private raf = 0;
-  private countdownLeft = COUNTDOWN_S;
+  /** "reveal" = the 3-2-1 where both towers and crowns fall into place on screen; then the attack. */
+  private phase: "reveal" | "attack" = "reveal";
+  private revealTick = 0;
   private ammoLeft: number; private cooldown = 0;
   private pending: Shot | null = null;
   private botK = 0;
@@ -31,11 +33,11 @@ export class Battle {
   readonly shotLog: Shot[] = [];
   private onAim = (e: PointerEvent) => this.pointer(e);
 
-  constructor(private ui: BattleUi, myLayout: Layout, targetLayout: Layout, private round: number, private onDone: (o: Outcome) => void) {
+  constructor(private ui: BattleUi, myLayout: Layout, opponent: Opponent, private round: number, private onDone: (o: Outcome, reason: string) => void) {
     this.me = new Sim(myLayout);
-    this.target = new Sim(targetLayout);
-    // Towers fall into place first, exactly as the server will do when it replays the round.
-    this.me.settle(); this.target.settle();
+    this.target = new Sim(opponent.layout);
+    ui.oppLabel.textContent = `${opponent.name} · drag back to aim, release to fire`;
+    ui.countdown.hidden = false;
     this.ammoLeft = ROUNDS[round]!.ammo;
     const c = ui.targetCv;
     c.addEventListener("pointerdown", this.onAim);
@@ -43,6 +45,8 @@ export class Battle {
     c.addEventListener("pointerup", this.onAim);
     c.addEventListener("pointercancel", () => (this.aim = null));
     this.ui.round.textContent = `Round ${round + 1} · ${ROUNDS[round]!.mat}`;
+    this.say("Watch the towers settle…");
+    this.ui.countdown.textContent = "3";
     this.last = performance.now();
     this.raf = requestAnimationFrame((t) => this.frame(t));
   }
@@ -58,7 +62,7 @@ export class Battle {
 
   /** Slingshot: pull back from where you touched; the shot flies the opposite way. */
   private pointer(e: PointerEvent) {
-    if (this.done || this.countdownLeft > 0) return;
+    if (this.done || this.phase !== "attack") return;
     const p = toWorld(this.ui.targetCv, e);
     if (e.type === "pointerdown") { this.ui.targetCv.setPointerCapture(e.pointerId); this.aim = { from: p, to: p }; return; }
     if (!this.aim) return;
@@ -90,10 +94,7 @@ export class Battle {
   private frame(now: number) {
     const dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
-    if (this.countdownLeft > 0) {
-      this.countdownLeft -= dt;
-      this.say(this.countdownLeft > 0 ? `Towers revealed. Fire in ${Math.ceil(this.countdownLeft)}…` : "Fire! Drag back on the opponent, release to shoot.");
-    } else if (!this.done) {
+    if (!this.done) {
       this.acc += dt;
       while (this.acc >= 1 / TICK_RATE && !this.done) { this.acc -= 1 / TICK_RATE; this.stepOnce(); }
     }
@@ -101,7 +102,22 @@ export class Battle {
     this.raf = requestAnimationFrame((t) => this.frame(t));
   }
 
+  /** 3-2-1: step both worlds with no shots so players watch the crowns drop and settle. Then the attack starts at tick 0. */
+  private stepReveal() {
+    this.me.step(); this.target.step();
+    this.revealTick++;
+    this.ui.countdown.textContent = String(Math.max(1, Math.ceil((SETTLE_TICKS - this.revealTick) / TICK_RATE)));
+    if (this.revealTick >= SETTLE_TICKS) {
+      this.me.beginAttack(); this.target.beginAttack();
+      this.phase = "attack";
+      this.ui.countdown.textContent = "FIRE!";
+      this.say("Drag back on the opponent, release to shoot.");
+      setTimeout(() => { this.ui.countdown.hidden = true; }, 900);
+    }
+  }
+
   private stepOnce() {
+    if (this.phase === "reveal") return this.stepReveal();
     if (this.pending) {
       const s = this.pending; this.pending = null;
       this.target.addShot(s.angle, s.power);
@@ -119,17 +135,20 @@ export class Battle {
     this.tick++;
 
     const mf = this.me.crownFellAtTick, tf = this.target.crownFellAtTick;
+    const why = (who: string, r: "ground" | "low" | null) => (r === "ground" ? `${who} crown hit the ground.` : `${who} crown stayed below the red line for 2 seconds.`);
     if (mf !== null || tf !== null) {
-      this.finish(mf !== null && tf !== null ? "draw" : tf !== null ? "win" : "lose");
+      if (mf !== null && tf !== null) this.finish("draw", `${why("Your", this.me.crownFellReason)} ${why("Their", this.target.crownFellReason)}`);
+      else if (tf !== null) this.finish("win", why("Their", this.target.crownFellReason));
+      else this.finish("lose", why("Your", this.me.crownFellReason));
     } else if (this.tick >= ATTACK_TICKS) {
       const a = this.me.crownHeightPx(), b = this.target.crownHeightPx();
-      this.finish(a === b ? "draw" : a > b ? "win" : "lose");
+      this.finish(a === b ? "draw" : a > b ? "win" : "lose", "Time ran out: the higher crown wins.");
     }
   }
 
-  private finish(o: Outcome) {
+  private finish(o: Outcome, reason: string) {
     this.done = true;
-    this.onDone(o);
+    this.onDone(o, reason);
   }
 
   private render() {
@@ -152,10 +171,6 @@ export class Battle {
   }
 
   private drawAim(ctx: CanvasRenderingContext2D) {
-    const a = this.aim!;
-    // Pull line: from where you touched to where your finger is now.
-    ctx.strokeStyle = "#55555f"; ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]);
-    ctx.beginPath(); ctx.moveTo(a.from[0], a.from[1]); ctx.lineTo(a.to[0], a.to[1]); ctx.stroke(); ctx.setLineDash([]);
     const s = this.shotFromAim();
     if (!s) return;
     // Preview arc from the launcher dot. Same constants and formula as the sim (drawing only, so Math.cos/sin are fine here).

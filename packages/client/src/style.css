@@ -27,3 +27,8 @@ canvas{display:block;width:100%;aspect-ratio:640/400;background:var(--panel);bor
 [hidden]{display:none!important}
 
 .seg button:disabled{opacity:.45;cursor:not-allowed}
+
+.stage{position:relative}
+.countdown{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:6;min-width:84px;text-align:center;font-size:3rem;font-weight:700;line-height:1.1;padding:2px 20px;background:rgba(255,255,255,.92);border:2.5px solid var(--ink);border-radius:18px;pointer-events:none}
+.timer{font-variant-numeric:tabular-nums;font-weight:700;border:1.5px solid var(--ink);border-radius:99px;padding:1px 12px}
+.timer.low{color:var(--accent);border-color:var(--accent)}

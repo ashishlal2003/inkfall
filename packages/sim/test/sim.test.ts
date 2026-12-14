@@ -45,12 +45,11 @@ describe("replay", () => {
   });
 });
 
-import { inkUsed, MIN_STROKE_INK, ROUNDS, settleCheck, validateLayout, ZONE } from "../src";
+import { inkUsed, MIN_STROKE_INK, MIN_CROWN_Y, OPPONENTS, ROUNDS, Sim, validateLayout, ZONE } from "../src";
 
 describe("rules", () => {
-  it("towerA passes validation and settling in round 3 (enough ink)", () => {
+  it("towerA passes validation", () => {
     expect(validateLayout(towerA, 2).ok).toBe(true);
-    expect(settleCheck(towerA, 2).ok).toBe(true);
   });
   it("rejects too much ink", () => {
     const budget = ROUNDS[0]!.ink;
@@ -70,15 +69,47 @@ describe("rules", () => {
     expect(validateLayout({ ...towerA, crown: { x: ZONE.x1 + 5, y: 100 } }, 2).ok).toBe(false);
     expect(validateLayout({ ...towerA, crown: { x: 320, y: 355 } }, 2).ok).toBe(false);
   });
-  it("a crown dropped from high in the air lands on the tower", () => {
-    expect(settleCheck({ ...towerA, crown: { x: 320, y: 40 } }, 2).ok).toBe(true);
+});
+
+describe("settling (the crown may be placed anywhere)", () => {
+  const settled = (crown: { x: number; y: number }) => {
+    const sim = new Sim({ ...towerA, crown });
+    sim.settle();
+    const y = sim.snapshot().crown.y;
+    sim.step();
+    const fell = sim.crownFellAtTick;
+    sim.free();
+    return { y, fell };
+  };
+  it("a crown dropped from high in the air lands on the tower and stays up", () => {
+    const r = settled({ x: 320, y: 40 });
+    expect(r.y).toBeLessThan(MIN_CROWN_Y);
+    expect(r.fell).toBeNull();
   });
-  it("a crown placed beside the tower falls to the ground and is rejected", () => {
-    expect(settleCheck({ ...towerA, crown: { x: 580, y: 100 } }, 2).ok).toBe(false);
+  it("a crown placed beside the tower lands on the ground and loses at attack tick 0", () => {
+    const r = settled({ x: 580, y: 100 });
+    expect(r.fell).toBe(0);
   });
-  it("rejects a crown that slides off a tilted stick", () => {
-    const stick = { strokes: [[[300, 358], [330, 200]] as [number, number][]], crown: { x: 331, y: 180 } };
-    expect(validateLayout(stick, 2).ok).toBe(true);
-    expect(settleCheck(stick, 2).ok).toBe(false);
+});
+
+describe("opponents", () => {
+  OPPONENTS.forEach((o, i) => {
+    it(`${o.name} is valid, stands for 45 s untouched, and has its crown above the line`, () => {
+      expect(validateLayout(o.layout, i).ok).toBe(true);
+      const sim = new Sim(o.layout);
+      sim.settle();
+      expect(sim.snapshot().crown.y).toBeLessThan(MIN_CROWN_Y);
+      for (let t = 0; t < 45 * 60; t++) sim.step();
+      expect(sim.crownFellAtTick).toBeNull();
+      sim.free();
+    });
+    it(`${o.name} can be knocked down by some shot angle`, () => {
+      const angles = [3, 6, 10, 15, 20, 25, 30, 35, 40, 45, 50];
+      const wins = angles.filter((angle) => {
+        const shots = [0, 1, 2, 3, 4].map((k) => ({ tick: 30 + k * 40, angle, power: 100 }));
+        return runReplay(o.layout, shots).crownFellAtTick !== null;
+      });
+      expect(wins.length).toBeGreaterThan(0);
+    });
   });
 });

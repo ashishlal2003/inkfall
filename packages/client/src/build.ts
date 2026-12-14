@@ -47,6 +47,25 @@ export class BuildScreen {
     this.draw();
   }
 
+  /** Finish any stroke in progress (used when time runs out). */
+  commit() { this.end(); }
+
+  /**
+   * When the build timer runs out: submit what exists. No crown placed means it goes on the highest ink point.
+   * Nothing drawn at all means a single dot with the crown beside it (you will lose that round).
+   */
+  autoLayout(): Layout {
+    this.end();
+    if (!this.strokes.length) return { strokes: [[[320, 350]]], crown: { x: 320, y: 330 } };
+    let crown = this.crown;
+    if (!crown) {
+      let top = this.strokes[0]![0]!;
+      for (const s of this.strokes) for (const p of s) if (p[1] < top[1]) top = p;
+      crown = { x: top[0], y: Math.max(CROWN_RADIUS_PX, top[1] - 20) };
+    }
+    return { strokes: this.strokes.map((s) => s.map((p) => [p[0], p[1]] as P)), crown: { ...crown } };
+  }
+
   layout(): Layout | null {
     if (!this.crown) return null;
     return { strokes: this.strokes.map((s) => s.map((p) => [p[0], p[1]] as P)), crown: { ...this.crown } };

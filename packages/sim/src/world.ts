@@ -2,7 +2,7 @@ import RAPIER from "@dimforge/rapier2d-deterministic-compat";
 import { cosDeg, sinDeg } from "./math";
 import { StateHash } from "./hash";
 import { simplify, stadium, strokesTouch } from "./strokes";
-import { CROWN_RADIUS_PX, LAUNCH_X_PX, LAUNCH_Y_PX, SPEED_PER_POWER, MIN_CROWN_TICKS, MIN_CROWN_Y, SETTLE_MAX_SPEED, SETTLE_TICKS, validateLayout, type Check } from "./rules";
+import { CROWN_RADIUS_PX, LAUNCH_X_PX, LAUNCH_Y_PX, SPEED_PER_POWER, MIN_CROWN_TICKS, MIN_CROWN_Y, SETTLE_TICKS } from "./rules";
 import type { Layout, ReplayResult, Shot } from "./types";
 
 export const TICK_RATE = 60;
@@ -41,6 +41,8 @@ export interface Snapshot {
 export class Sim {
   tick = 0;
   crownFellAtTick: number | null = null;
+  /** Why the crown lost: it hit the ground, or stayed below the minimum line for 2 s. */
+  crownFellReason: "ground" | "low" | null = null;
   private world: RAPIER.World;
   private bodies: RAPIER.RigidBody[] = [];
   private strokeViews: { body: RAPIER.RigidBody; local: [number, number][] }[] = [];
@@ -121,26 +123,30 @@ export class Sim {
     }
     if (this.crownFellAtTick === null) {
       const y = this.crown.translation().y;
-      if (y <= mx(CROWN_RADIUS_PX) + 0.02) this.crownFellAtTick = this.tick;
+      if (y <= mx(CROWN_RADIUS_PX) + 0.02) { this.crownFellAtTick = this.tick; this.crownFellReason = "ground"; }
       else if (pyFromM(y) > MIN_CROWN_Y) {
-        if (++this.belowMin >= MIN_CROWN_TICKS) this.crownFellAtTick = this.tick;
+        if (++this.belowMin >= MIN_CROWN_TICKS) { this.crownFellAtTick = this.tick; this.crownFellReason = "low"; }
       } else this.belowMin = 0;
     }
     this.tick++;
   }
 
   /**
-   * Let the tower and crown fall into place before the round starts (the crown may be placed in mid-air).
-   * Afterwards the tick counter and crown-fall tracking restart, so attack tick 0 is the settled state.
-   * Everyone (both clients and the server) must call this before applying shots.
+   * Run the settle phase in one go: the tower and crown fall into place for SETTLE_TICKS (3 s).
+   * The live game does the same thing one tick at a time during the 3-2-1 so players can watch,
+   * then calls beginAttack(). The server replay uses this shortcut. Both give identical states.
    */
-  settle(): { fell: boolean } {
+  settle(): void {
     for (let i = 0; i < SETTLE_TICKS; i++) this.step();
-    const fell = this.crownFellAtTick !== null;
+    this.beginAttack();
+  }
+
+  /** End of settling: attack tick 0 is the settled state. A crown on the ground or below the line now counts against its owner. */
+  beginAttack(): void {
     this.tick = 0;
     this.crownFellAtTick = null;
+    this.crownFellReason = null;
     this.belowMin = 0;
-    return { fell };
   }
 
   /** Crown speed in m/s. Used to check the tower has come to rest. */
@@ -199,18 +205,4 @@ export function runReplay(layout: Layout, shots: readonly Shot[], ticks = 45 * T
   const result: ReplayResult = { finalHash: sim.hashHex, checkpoints, crownFellAtTick: sim.crownFellAtTick, ticks };
   sim.free();
   return result;
-}
-
-/** Server and client both run this: static checks, then 3 s of settling. The crown must land above the line and be at rest. */
-export function settleCheck(layout: Layout, round: number): Check {
-  const v = validateLayout(layout, round);
-  if (!v.ok) return v;
-  const sim = new Sim(layout);
-  const { fell } = sim.settle();
-  const crownY = GROUND_Y - sim.crownHeightPx();
-  const speed = sim.crownSpeed();
-  sim.free();
-  if (fell || crownY > MIN_CROWN_Y) return { ok: false, reason: "The crown landed too low. Place it on a higher part of your tower." };
-  if (speed > SETTLE_MAX_SPEED) return { ok: false, reason: "Something in your tower is still moving after 3 seconds. Check for thin or leaning parts and try again." };
-  return { ok: true };
 }

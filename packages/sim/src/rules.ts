@@ -15,8 +15,10 @@ export const SETTLE_TICKS = 180;
 export const CROWN_RADIUS_PX = 12;
 /** A tap or tiny stroke still costs this much ink, so you cannot make free dots. */
 export const MIN_STROKE_INK = 6;
-export const SETTLE_MAX_SPEED = 0.2; // m/s
-export const ATTACK_TICKS = 45 * 60;
+/** Time limits. Build is hidden from the opponent; attack is simultaneous. Change here to tune pace. */
+export const BUILD_SECONDS = 75;
+export const ATTACK_SECONDS = 45;
+export const ATTACK_TICKS = ATTACK_SECONDS * 60;
 
 export interface RoundConfig {
   mat: "Pencil" | "Ink" | "Stone";
