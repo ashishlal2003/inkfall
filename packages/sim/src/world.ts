@@ -95,7 +95,7 @@ export class Sim {
     this.bodies.push(this.crown);
   }
 
-  /** Spawn a pebble at the launch point. angle: integer degrees above horizontal. power: 0..100. */
+  /** Spawn a shot at the launch point. angle: integer degrees above horizontal. power: 0..100. */
   addShot(angle: number, power: number): void {
     const p = this.world.createRigidBody(
       RAPIER.RigidBodyDesc.dynamic().setTranslation(mx(LAUNCH_X_PX), my(LAUNCH_Y_PX)).setCcdEnabled(true),

@@ -1,4 +1,4 @@
-import { LAUNCH_Y_PX, MIN_CROWN_Y, ZONE, type RoundConfig } from "@inkfall/sim";
+import { LAUNCH_Y_PX, MIN_CROWN_Y, ZONE } from "@inkfall/sim";
 
 export const W = 640;
 export const H = 400;
@@ -24,7 +24,7 @@ export function toWorld(c: HTMLCanvasElement, e: PointerEvent): [number, number]
   return [((e.clientX - r.left) * W) / r.width, ((e.clientY - r.top) * H) / r.height];
 }
 
-export function drawBackdrop(ctx: CanvasRenderingContext2D, opts: { launcher?: boolean; minLine?: boolean }): void {
+export function drawBackdrop(ctx: CanvasRenderingContext2D, opts: { launcher?: boolean; minLine?: "full" | "faint" }): void {
   ctx.fillStyle = PAPER; ctx.fillRect(0, 0, W, H);
   ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, ZONE.groundY); ctx.lineTo(W, ZONE.groundY); ctx.stroke();
   ctx.lineWidth = 1;
@@ -34,23 +34,25 @@ export function drawBackdrop(ctx: CanvasRenderingContext2D, opts: { launcher?: b
     ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(2, LAUNCH_Y_PX, 5, 0, Math.PI * 2); ctx.fill();
   }
   if (opts.minLine) {
+    // The red line is a rule of the game (see DESIGN.md D20): full strength while building, faint during the battle.
+    const faint = opts.minLine === "faint";
+    ctx.globalAlpha = faint ? 0.3 : 1;
     ctx.setLineDash([8, 6]); ctx.strokeStyle = ACCENT; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(ZONE.x0, MIN_CROWN_Y); ctx.lineTo(ZONE.x1, MIN_CROWN_Y); ctx.stroke(); ctx.setLineDash([]);
-    ctx.fillStyle = ACCENT; ctx.font = "13px system-ui,sans-serif"; ctx.fillText("minimum crown height", ZONE.x0 + 6, MIN_CROWN_Y - 6);
+    ctx.beginPath(); ctx.moveTo(0, MIN_CROWN_Y); ctx.lineTo(W, MIN_CROWN_Y); ctx.stroke(); ctx.setLineDash([]);
+    if (!faint) { ctx.fillStyle = ACCENT; ctx.font = "13px system-ui,sans-serif"; ctx.fillText("minimum crown height", ZONE.x0 + 6, MIN_CROWN_Y - 6); }
+    ctx.globalAlpha = 1;
   }
 }
 
-export function drawStrokes(ctx: CanvasRenderingContext2D, strokes: readonly (readonly (readonly [number, number])[])[], mat: RoundConfig["mat"]): void {
+export function drawStrokes(ctx: CanvasRenderingContext2D, strokes: readonly (readonly (readonly [number, number])[])[]): void {
   ctx.strokeStyle = INK; ctx.lineCap = "round"; ctx.lineJoin = "round";
   ctx.lineWidth = 8; // matches the 4 px collider radius
-  ctx.globalAlpha = mat === "Pencil" ? 0.8 : 1;
   for (const s of strokes) {
     ctx.beginPath();
     s.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
     if (s.length === 1) ctx.lineTo(s[0]![0] + 0.1, s[0]![1]);
     ctx.stroke();
   }
-  ctx.globalAlpha = 1;
 }
 
 export function drawCrown(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {

@@ -34,6 +34,16 @@
     <div id="result" class="result" hidden><b id="resultText"></b><button class="btn primary" id="next">Next</button></div>
   </section>
 </main>
+<div id="matchModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle" hidden>
+  <div class="modal-card">
+    <svg class="modal-crown" viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="30" fill="#dc3f27" stroke="#15151b" stroke-width="5"/><path d="M22 46 L22 32 L31 40 L40 28 L49 40 L58 32 L58 46 Z" fill="#fff"/></svg>
+    <h2 id="modalTitle"></h2>
+    <p id="modalSub" class="modal-sub"></p>
+    <div id="modalScore" class="modal-score"></div>
+    <p id="modalReason" class="modal-reason"></p>
+    <button class="btn primary big" id="modalBtn">New match</button>
+  </div>
+</div>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

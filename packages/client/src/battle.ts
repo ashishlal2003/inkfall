@@ -44,7 +44,7 @@ export class Battle {
     c.addEventListener("pointermove", this.onAim);
     c.addEventListener("pointerup", this.onAim);
     c.addEventListener("pointercancel", () => (this.aim = null));
-    this.ui.round.textContent = `Round ${round + 1} · ${ROUNDS[round]!.mat}`;
+    this.ui.round.textContent = `Round ${round + 1}`;
     this.say("Watch the towers settle…");
     this.ui.countdown.textContent = "3";
     this.last = performance.now();
@@ -163,8 +163,8 @@ export class Battle {
   private drawPanel(cv: HTMLCanvasElement, sim: Sim, aimable: boolean) {
     const ctx = fitCanvas(cv);
     const snap = sim.snapshot();
-    drawBackdrop(ctx, { launcher: true });
-    drawStrokes(ctx, snap.strokes, ROUNDS[this.round]!.mat);
+    drawBackdrop(ctx, { launcher: true, minLine: "faint" });
+    drawStrokes(ctx, snap.strokes);
     drawCrown(ctx, snap.crown.x, snap.crown.y, snap.crown.r);
     drawShots(ctx, snap.shots);
     if (aimable && this.aim) this.drawAim(ctx);

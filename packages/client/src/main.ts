@@ -17,7 +17,7 @@ async function main() {
 
   const syncUi = () => {
     const r = ROUNDS[match.round]!;
-    $("roundTag").textContent = `Round ${match.round + 1} of 3 · ${r.mat} · ${r.ink} ink · ${r.ammo} ${r.shot.toLowerCase()}s`;
+    $("roundTag").textContent = `Round ${match.round + 1} of 3 · ${r.ink} ink · ${r.ammo} shots`;
     $("scoreTag").textContent = `You ${match.me} – ${match.opp} Opponent`;
     Array.from($("roundSeg").children).forEach((b) => {
       const btn = b as HTMLButtonElement;
@@ -92,10 +92,24 @@ async function main() {
     const matchText = matchOver ? (match.me > match.opp ? " You win the match!" : " You lose the match.") : "";
     $("resultText").textContent = roundText + matchText;
     $("next").textContent = matchOver ? "New match" : o === "draw" ? "Replay round" : `Start round ${match.round + 2}`;
-    $("result").hidden = false;
+    $("result").hidden = matchOver; // at match end the popover takes over
+    if (matchOver) showMatchModal(match.me > match.opp, reason);
   }
 
-  $("next").addEventListener("click", () => {
+  function showMatchModal(won: boolean, reason: string) {
+    const modal = $("matchModal");
+    modal.classList.toggle("won", won);
+    modal.classList.toggle("lost", !won);
+    $("modalTitle").textContent = won ? "You win!" : "You lose";
+    $("modalSub").textContent = won ? "Your crown is still standing." : "Your crown fell.";
+    $("modalScore").textContent = `${match.me} – ${match.opp}`;
+    $("modalReason").textContent = reason;
+    modal.hidden = false;
+    $("modalBtn").focus();
+  }
+
+  const advance = () => {
+    $("matchModal").hidden = true;
     battle?.stop(); battle = null;
     if (matchOver) { match.round = 0; match.me = 0; match.opp = 0; match.started = false; matchOver = false; }
     else if (lastOutcome !== "draw") match.round = Math.min(ROUNDS.length - 1, match.round + 1);
@@ -107,6 +121,8 @@ async function main() {
     $("modeSeg").querySelector<HTMLButtonElement>("[data-m=draw]")!.click();
     build.msg(`Round ${match.round + 1}: draw a new tower, place the crown, press Ready.`);
     startBuildTimer();
-  });
+  };
+  $("next").addEventListener("click", advance);
+  $("modalBtn").addEventListener("click", advance);
 }
 main();

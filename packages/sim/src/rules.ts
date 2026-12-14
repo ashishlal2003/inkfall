@@ -16,20 +16,19 @@ export const CROWN_RADIUS_PX = 12;
 /** A tap or tiny stroke still costs this much ink, so you cannot make free dots. */
 export const MIN_STROKE_INK = 6;
 /** Time limits. Build is hidden from the opponent; attack is simultaneous. Change here to tune pace. */
-export const BUILD_SECONDS = 75;
+export const BUILD_SECONDS = 20;
 export const ATTACK_SECONDS = 45;
 export const ATTACK_TICKS = ATTACK_SECONDS * 60;
 
 export interface RoundConfig {
-  mat: "Pencil" | "Ink" | "Stone";
   ink: number;
   ammo: number;
-  shot: string;
 }
+/** Rounds are just numbered. Each one gives more ink and ammo than the last. */
 export const ROUNDS: readonly RoundConfig[] = [
-  { mat: "Pencil", ink: 1600, ammo: 5, shot: "Pebble" },
-  { mat: "Ink", ink: 2400, ammo: 5, shot: "Cannonball" },
-  { mat: "Stone", ink: 3200, ammo: 6, shot: "Bomb" },
+  { ink: 1600, ammo: 5 },
+  { ink: 2400, ammo: 5 },
+  { ink: 3200, ammo: 6 },
 ];
 
 /** Total ink in pixels. Each stroke costs its length, but never less than MIN_STROKE_INK. */
