@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { cosDeg, initSim, runReplay, shotsA, shotsB, simplify, sinDeg, towerA } from "../src";
+import { cosDeg, inAnyZone, initSim, runReplay, shotsA, shotsB, simplify, sinDeg, towerA, zonesForRound, type Layout, type Zone } from "../src";
 
 beforeAll(async () => { await initSim(); });
 
@@ -149,5 +149,56 @@ describe("quiet detection (used to tie a round when both sides are out of shots)
     for (let i = 0; i < 45 * 60 && quietAt < 0; i++) { sim.step(); if (sim.isQuiet()) quietAt = i; }
     expect(quietAt).toBeGreaterThan(0);
     sim.free();
+  });
+});
+
+describe("red zones", () => {
+  const overlap = (a: Zone, b: Zone) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+  it("same seed and round always give the same zones; the count grows by round", () => {
+    for (const seed of [1, 42, 123456789, 4294967295]) {
+      for (let r = 0; r < 3; r++) {
+        expect(zonesForRound(seed, r)).toEqual(zonesForRound(seed, r));
+        expect(zonesForRound(seed, r).length).toBe(r + 1);
+      }
+    }
+  });
+  it("zones stay inside the canvas, above the red line, never overlap, and leave 2 columns free", () => {
+    for (let seed = 1; seed < 400; seed++) for (let r = 0; r < 3; r++) {
+      const zs = zonesForRound(seed, r);
+      for (const z of zs) { expect(z.x0).toBeGreaterThanOrEqual(0); expect(z.x1).toBeLessThanOrEqual(640); expect(z.y0).toBeGreaterThanOrEqual(30); expect(z.y1).toBeLessThan(MIN_CROWN_Y); }
+      for (let i = 0; i < zs.length; i++) for (let j = i + 1; j < zs.length; j++) expect(overlap(zs[i]!, zs[j]!)).toBe(false);
+      const cols = new Set(zs.map((z) => Math.floor(((z.x0 + z.x1) / 2) / 128)));
+      expect(cols.size).toBe(zs.length);
+    }
+  });
+  it("avoid points are kept clear of every zone", () => {
+    const crown = { x: 320, y: 120 };
+    for (let seed = 1; seed < 200; seed++) for (let r = 0; r < 3; r++) expect(inAnyZone(zonesForRound(seed, r, [crown]), crown.x, crown.y)).toBe(false);
+  });
+  it("validateLayout rejects a crown that starts inside a zone", () => {
+    const z: Zone = { x0: 100, y0: 50, x1: 200, y1: 120 };
+    expect(validateLayout({ strokes: towerA.strokes, crown: { x: 150, y: 80 } }, 0, [z]).ok).toBe(false);
+    expect(validateLayout({ strokes: towerA.strokes, crown: { x: 300, y: 80 } }, 0, [z]).ok).toBe(true);
+  });
+  it("a crown resting inside a zone loses after 2 s, and a zone elsewhere changes nothing", () => {
+    // a tall post whose crown rests at about y = 100
+    const layout: Layout = { strokes: [[[320, 356], [320, 140]]], crown: { x: 320, y: 120 } };
+    const inside = new Sim(layout, [{ x0: 290, y0: 60, x1: 350, y1: 160 }]);
+    inside.settle(); inside.beginAttack();
+    for (let i = 0; i < 119 && inside.crownFellAtTick === null; i++) inside.step();
+    expect(inside.crownFellAtTick).toBeNull();
+    for (let i = 0; i < 10 && inside.crownFellAtTick === null; i++) inside.step();
+    expect(inside.crownFellReason).toBe("zone");
+    inside.free();
+    const away = new Sim(layout, [{ x0: 500, y0: 60, x1: 560, y1: 160 }]);
+    away.settle(); away.beginAttack();
+    for (let i = 0; i < 300; i++) away.step();
+    expect(away.crownFellAtTick).toBeNull();
+    away.free();
+  });
+  it("zones do not change the physics: same hash with and without", () => {
+    const a = runReplay(towerA, shotsA, 600);
+    const b = runReplay(towerA, shotsA, 600, [{ x0: 500, y0: 60, x1: 560, y1: 160 }]);
+    expect(b.finalHash).toBe(a.finalHash);
   });
 });

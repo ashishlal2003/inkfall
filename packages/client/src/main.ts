@@ -1,5 +1,5 @@
 import "flag-icons/css/flag-icons.min.css";
-import { ATTACK_SECONDS, BUILD_SECONDS, initSim, pickSoloOpponents, ROUNDS, validateLayout, type BankTower, type Layout } from "@inkfall/sim";
+import { ATTACK_SECONDS, BUILD_SECONDS, initSim, pickSoloOpponents, ROUNDS, validateLayout, zonesForRound, type BankTower, type Layout, type Zone } from "@inkfall/sim";
 import { Battle, type Outcome } from "./battle";
 import { BuildScreen } from "./build";
 import { COUNTRIES, countryName, flagHtml, playerCountry, setPlayerCountry } from "./players";
@@ -9,7 +9,7 @@ const WINS_NEEDED = 2;
 const NEXT_ROUND_SECONDS = 3;
 
 /** Best of three. A tie or a win/loss moves to the next round; a draw (both crowns fell together) replays it. */
-const match = { round: 0, me: 0, opp: 0, opponents: [] as BankTower[] };
+const match = { round: 0, me: 0, opp: 0, opponents: [] as BankTower[], seed: 0, zones: [] as Zone[] };
 
 type Screen = "home" | "build" | "battle";
 type MatchResult = "win" | "lose" | "draw";
@@ -43,7 +43,7 @@ async function main() {
   const syncUi = () => {
     const r = ROUNDS[match.round]!;
     $("scoreNums").textContent = `${match.me} – ${match.opp}`;
-    $("roundLabel").textContent = `Round ${match.round + 1} of ${ROUNDS.length} · ${r.ink} ink · ${r.ammo} shots`;
+    $("roundLabel").textContent = `Round ${match.round + 1} of ${ROUNDS.length} · ${r.ink} ink · ${r.ammo} shots · ${match.zones.length} red zone${match.zones.length === 1 ? "" : "s"}`;
   };
 
   // Checklist on the build screen: Ready unlocks once there is a tower and a crown.
@@ -88,6 +88,9 @@ async function main() {
 
   /** Back to a clean build screen for the current round. */
   function openBuild() {
+    // Same zones for both players. The solo opponent's crown is kept clear of them so their tower is always legal.
+    match.zones = zonesForRound(match.seed, match.round, [match.opponents[match.round]!.layout.crown]);
+    build.zones = match.zones;
     build.setRound(match.round);
     build.reset();
     $("modeSeg").querySelector<HTMLButtonElement>("[data-m=draw]")!.click();
@@ -108,6 +111,7 @@ async function main() {
   /** Solo: one random tower per difficulty tier, picked from the bank. Nothing comes from other players. */
   function startSolo() {
     match.round = 0; match.me = 0; match.opp = 0; matchOver = false;
+    match.seed = Math.floor(Math.random() * 4294967296);
     match.opponents = pickSoloOpponents(Math.random);
     openBuild();
   }
@@ -128,21 +132,21 @@ async function main() {
   function startBattle(layout: Layout) {
     let final = layout;
     // Only static checks (ink, inside the canvas). Where the crown ends up is the player's problem, as in a live match.
-    if (!validateLayout(final, match.round).ok) final = build.autoLayout();
+    if (!validateLayout(final, match.round, match.zones).ok) final = build.autoLayout();
     stopBuildTimer();
     build.locked = true;
     show("battle");
     $("result").hidden = true;
     battle = new Battle(
       { targetCv: $("targetCv") as HTMLCanvasElement, meCv: $("meCv") as HTMLCanvasElement, mePanel: $("mePanel"), round: $("hudRound"), time: $("hudTime"), ammo: $("hudAmmo"), msg: $("battleMsg"), countdown: $("countdown"), oppLabel: $("oppLabel") },
-      final, match.opponents[match.round]!, match.round, showResult,
+      final, match.opponents[match.round]!, match.round, match.zones, showResult,
     );
   }
 
   $("ready").addEventListener("click", () => {
     const layout = build.layout();
     if (!layout) return build.msg("Place your crown first.", "bad");
-    const check = validateLayout(layout, match.round);
+    const check = validateLayout(layout, match.round, match.zones);
     if (!check.ok) return build.msg(check.reason, "bad");
     startBattle(layout);
   });

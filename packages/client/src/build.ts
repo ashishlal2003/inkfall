@@ -1,4 +1,4 @@
-import { CROWN_RADIUS_PX, inkUsed, MIN_STROKE_INK, ROUNDS, ZONE, type Layout } from "@inkfall/sim";
+import { CROWN_RADIUS_PX, inkUsed, MIN_STROKE_INK, ROUNDS, ZONE, type Layout, type Zone } from "@inkfall/sim";
 import { drawBackdrop, drawCrown, drawStrokes, fitCanvas, toWorld } from "./draw";
 
 type P = [number, number];
@@ -12,6 +12,8 @@ export class BuildScreen {
   private crown: { x: number; y: number } | null = null;
   private mode: "draw" | "crown" = "draw";
   locked = false;
+  /** The red zones for this round (same for both players). */
+  zones: readonly Zone[] = [];
   /** Called after every redraw so the page can update its checklist. */
   onChange: ((s: { strokes: number; crown: boolean }) => void) | null = null;
   private ctx: CanvasRenderingContext2D;
@@ -118,7 +120,7 @@ export class BuildScreen {
 
   draw() {
     const ctx = (this.ctx = fitCanvas(this.cv));
-    drawBackdrop(ctx, { minLine: "full" });
+    drawBackdrop(ctx, { minLine: "full", zones: this.zones });
     drawStrokes(ctx, this.cur ? [...this.strokes, this.cur] : this.strokes);
     if (this.crown) drawCrown(ctx, this.crown.x, this.crown.y, 12);
     const left = Math.max(0, this.budget() - this.used() - this.curLen());

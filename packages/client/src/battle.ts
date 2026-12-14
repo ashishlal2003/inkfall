@@ -1,4 +1,4 @@
-import { ATTACK_TICKS, GRAVITY, LAUNCH_X_PX, LAUNCH_Y_PX, ROUNDS, SETTLE_TICKS, SPEED_PER_POWER, Sim, TICK_RATE, type Layout, type BankTower, type Shot } from "@inkfall/sim";
+import { ATTACK_TICKS, GRAVITY, LAUNCH_X_PX, LAUNCH_Y_PX, ROUNDS, SETTLE_TICKS, SPEED_PER_POWER, Sim, TICK_RATE, type Layout, type BankTower, type Shot, type Zone } from "@inkfall/sim";
 import { AI_BADGE } from "./players";
 import { drawBackdrop, drawCrown, drawShots, drawStrokes, fitCanvas, toWorld } from "./draw";
 
@@ -37,9 +37,9 @@ export class Battle {
   readonly shotLog: Shot[] = [];
   private onAim = (e: PointerEvent) => this.pointer(e);
 
-  constructor(private ui: BattleUi, myLayout: Layout, opponent: BankTower, private round: number, private onDone: (o: Outcome, reason: string) => void) {
-    this.me = new Sim(myLayout);
-    this.target = new Sim(opponent.layout);
+  constructor(private ui: BattleUi, myLayout: Layout, opponent: BankTower, private round: number, private zones: readonly Zone[], private onDone: (o: Outcome, reason: string) => void) {
+    this.me = new Sim(myLayout, zones);
+    this.target = new Sim(opponent.layout, zones);
     ui.oppLabel.innerHTML = `${AI_BADGE} ${opponent.name}`;
     ui.countdown.hidden = false;
     this.ammoLeft = ROUNDS[round]!.ammo;
@@ -141,7 +141,7 @@ export class Battle {
     const mf = this.me.crownFellAtTick, tf = this.target.crownFellAtTick;
     const stalemate = this.outOfShots() && this.me.isQuiet() && this.target.isQuiet();
     if (!stalemate) this.quietTicks = 0;
-    const why = (who: string, r: "ground" | "low" | null) => (r === "ground" ? `${who} crown hit the ground.` : `${who} crown stayed below the red line for 2 seconds.`);
+    const why = (who: string, r: "ground" | "low" | "zone" | null) => (r === "ground" ? `${who} crown hit the ground.` : r === "zone" ? `${who} crown stayed in a red zone for 2 seconds.` : `${who} crown stayed below the red line for 2 seconds.`);
     if (mf !== null || tf !== null) {
       if (mf !== null && tf !== null) this.finish("draw", `${why("Your", this.me.crownFellReason)} ${why("Their", this.target.crownFellReason)}`);
       else if (tf !== null) this.finish("win", why("Their", this.target.crownFellReason));
@@ -176,7 +176,7 @@ export class Battle {
   private drawPanel(cv: HTMLCanvasElement, sim: Sim, aimable: boolean) {
     const ctx = fitCanvas(cv);
     const snap = sim.snapshot();
-    drawBackdrop(ctx, { launcher: true, minLine: "faint" });
+    drawBackdrop(ctx, { launcher: true, minLine: "faint", zones: this.zones });
     drawStrokes(ctx, snap.strokes);
     drawCrown(ctx, snap.crown.x, snap.crown.y, snap.crown.r);
     drawShots(ctx, snap.shots);

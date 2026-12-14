@@ -2,7 +2,7 @@ import RAPIER from "@dimforge/rapier2d-deterministic-compat";
 import { cosDeg, sinDeg } from "./math";
 import { StateHash } from "./hash";
 import { simplify, stadium, strokesTouch } from "./strokes";
-import { CROWN_RADIUS_PX, LAUNCH_X_PX, LAUNCH_Y_PX, SPEED_PER_POWER, MIN_CROWN_TICKS, MIN_CROWN_Y, SETTLE_TICKS } from "./rules";
+import { CROWN_RADIUS_PX, LAUNCH_X_PX, LAUNCH_Y_PX, SPEED_PER_POWER, MIN_CROWN_TICKS, MIN_CROWN_Y, SETTLE_TICKS, inAnyZone, type Zone } from "./rules";
 import type { Layout, ReplayResult, Shot } from "./types";
 
 export const TICK_RATE = 60;
@@ -42,7 +42,7 @@ export class Sim {
   tick = 0;
   crownFellAtTick: number | null = null;
   /** Why the crown lost: it hit the ground, or stayed below the minimum line for 2 s. */
-  crownFellReason: "ground" | "low" | null = null;
+  crownFellReason: "ground" | "low" | "zone" | null = null;
   private world: RAPIER.World;
   private bodies: RAPIER.RigidBody[] = [];
   private strokeViews: { body: RAPIER.RigidBody; local: [number, number][] }[] = [];
@@ -51,8 +51,9 @@ export class Sim {
   private towerBodyCount = 0;
   private hash = new StateHash();
   private belowMin = 0;
+  private inZone = 0;
 
-  constructor(layout: Layout) {
+  constructor(layout: Layout, private zones: readonly Zone[] = []) {
     const world = new RAPIER.World({ x: 0, y: -GRAVITY });
     world.timestep = 1 / TICK_RATE;
     this.world = world;
@@ -126,9 +127,14 @@ export class Sim {
     if (this.crownFellAtTick === null) {
       const y = this.crown.translation().y;
       if (y <= mx(CROWN_RADIUS_PX) + 0.02) { this.crownFellAtTick = this.tick; this.crownFellReason = "ground"; }
-      else if (pyFromM(y) > MIN_CROWN_Y) {
-        if (++this.belowMin >= MIN_CROWN_TICKS) { this.crownFellAtTick = this.tick; this.crownFellReason = "low"; }
-      } else this.belowMin = 0;
+      else {
+        if (pyFromM(y) > MIN_CROWN_Y) {
+          if (++this.belowMin >= MIN_CROWN_TICKS) { this.crownFellAtTick = this.tick; this.crownFellReason = "low"; }
+        } else this.belowMin = 0;
+        if (inAnyZone(this.zones, px(this.crown.translation().x), pyFromM(y))) {
+          if (++this.inZone >= MIN_CROWN_TICKS && this.crownFellAtTick === null) { this.crownFellAtTick = this.tick; this.crownFellReason = "zone"; }
+        } else this.inZone = 0;
+      }
     }
     this.tick++;
   }
@@ -149,6 +155,7 @@ export class Sim {
     this.crownFellAtTick = null;
     this.crownFellReason = null;
     this.belowMin = 0;
+    this.inZone = 0;
   }
 
   /** Shots still in play: on screen and still moving. A shot at rest, or past the right edge, is finished. */
@@ -212,8 +219,8 @@ export class Sim {
   }
 }
 
-export function runReplay(layout: Layout, shots: readonly Shot[], ticks = 45 * TICK_RATE): ReplayResult {
-  const sim = new Sim(layout);
+export function runReplay(layout: Layout, shots: readonly Shot[], ticks = 45 * TICK_RATE, zones: readonly Zone[] = []): ReplayResult {
+  const sim = new Sim(layout, zones);
   sim.settle();
   const queue = [...shots].sort((a, b) => a.tick - b.tick);
   let next = 0;

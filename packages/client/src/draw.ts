@@ -1,4 +1,4 @@
-import { LAUNCH_Y_PX, MIN_CROWN_Y, ZONE } from "@inkfall/sim";
+import { LAUNCH_Y_PX, MIN_CROWN_Y, ZONE, type Zone } from "@inkfall/sim";
 
 export const W = 640;
 export const H = 400;
@@ -24,7 +24,7 @@ export function toWorld(c: HTMLCanvasElement, e: PointerEvent): [number, number]
   return [((e.clientX - r.left) * W) / r.width, ((e.clientY - r.top) * H) / r.height];
 }
 
-export function drawBackdrop(ctx: CanvasRenderingContext2D, opts: { launcher?: boolean; minLine?: "full" | "faint" }): void {
+export function drawBackdrop(ctx: CanvasRenderingContext2D, opts: { launcher?: boolean; minLine?: "full" | "faint"; zones?: readonly Zone[] }): void {
   ctx.fillStyle = PAPER; ctx.fillRect(0, 0, W, H);
   ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, ZONE.groundY); ctx.lineTo(W, ZONE.groundY); ctx.stroke();
   ctx.lineWidth = 1;
@@ -41,6 +41,26 @@ export function drawBackdrop(ctx: CanvasRenderingContext2D, opts: { launcher?: b
     ctx.beginPath(); ctx.moveTo(0, MIN_CROWN_Y); ctx.lineTo(W, MIN_CROWN_Y); ctx.stroke(); ctx.setLineDash([]);
     if (!faint) { ctx.fillStyle = ACCENT; ctx.font = "13px system-ui,sans-serif"; ctx.fillText("minimum crown height", ZONE.x0 + 6, MIN_CROWN_Y - 6); }
     ctx.globalAlpha = 1;
+  }
+  if (opts.zones?.length) drawZones(ctx, opts.zones, opts.minLine === "faint");
+}
+
+/** Red zones: the crown must not rest here. Same rule as the red line, so same treatment: full on build, faint in battle. */
+function drawZones(ctx: CanvasRenderingContext2D, zones: readonly Zone[], faint: boolean): void {
+  for (const z of zones) {
+    const w = z.x1 - z.x0, h = z.y1 - z.y0;
+    ctx.save();
+    ctx.globalAlpha = faint ? 0.35 : 1;
+    ctx.fillStyle = "rgba(220,63,39,0.14)"; ctx.fillRect(z.x0, z.y0, w, h);
+    ctx.beginPath(); ctx.rect(z.x0, z.y0, w, h); ctx.clip();
+    ctx.strokeStyle = "rgba(220,63,39,0.35)"; ctx.lineWidth = 1.5;
+    for (let d = -h; d < w; d += 12) { ctx.beginPath(); ctx.moveTo(z.x0 + d, z.y1); ctx.lineTo(z.x0 + d + h, z.y0); ctx.stroke(); }
+    ctx.restore();
+    ctx.save();
+    ctx.globalAlpha = faint ? 0.45 : 1;
+    ctx.setLineDash([8, 6]); ctx.strokeStyle = ACCENT; ctx.lineWidth = 1.5; ctx.strokeRect(z.x0, z.y0, w, h); ctx.setLineDash([]);
+    if (!faint) { ctx.fillStyle = ACCENT; ctx.font = "12px system-ui,sans-serif"; ctx.fillText("no crown", z.x0 + 6, z.y0 + 15); }
+    ctx.restore();
   }
 }
 
