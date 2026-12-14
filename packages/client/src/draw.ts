@@ -1,4 +1,4 @@
-import { LAUNCH_X_PX, LAUNCH_Y_PX, MIN_CROWN_Y, ZONE, type RoundConfig } from "@inkfall/sim";
+import { LAUNCH_Y_PX, MIN_CROWN_Y, ZONE, type RoundConfig } from "@inkfall/sim";
 
 export const W = 640;
 export const H = 400;
@@ -24,18 +24,12 @@ export function toWorld(c: HTMLCanvasElement, e: PointerEvent): [number, number]
   return [((e.clientX - r.left) * W) / r.width, ((e.clientY - r.top) * H) / r.height];
 }
 
-export function drawBackdrop(ctx: CanvasRenderingContext2D, opts: { zone?: boolean; minLine?: boolean }): void {
+export function drawBackdrop(ctx: CanvasRenderingContext2D, opts: { launcher?: boolean; minLine?: boolean }): void {
   ctx.fillStyle = PAPER; ctx.fillRect(0, 0, W, H);
-  if (opts.zone) {
-    // Only the strip next to the launcher is off limits: faint dashed edge line, no grey fill.
-    ctx.setLineDash([3, 6]); ctx.strokeStyle = "#b8b8b0"; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(ZONE.x0, 0); ctx.lineTo(ZONE.x0, ZONE.groundY); ctx.stroke(); ctx.setLineDash([]);
+  if (opts.launcher) {
+    // Shots enter from just off the left edge; mark the spot only during the attack.
+    ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(2, LAUNCH_Y_PX, 5, 0, Math.PI * 2); ctx.fill();
   }
-  // Launcher marker: where shots start in every panel.
-  ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(LAUNCH_X_PX, LAUNCH_Y_PX, 4, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, ZONE.groundY); ctx.lineTo(W, ZONE.groundY); ctx.stroke();
-  ctx.lineWidth = 1;
-  for (let x = -20; x < W + 20; x += 14) { ctx.beginPath(); ctx.moveTo(x, ZONE.groundY); ctx.lineTo(x + 10, ZONE.groundY + 12); ctx.stroke(); }
   if (opts.minLine) {
     ctx.setLineDash([8, 6]); ctx.strokeStyle = ACCENT; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(ZONE.x0, MIN_CROWN_Y); ctx.lineTo(ZONE.x1, MIN_CROWN_Y); ctx.stroke(); ctx.setLineDash([]);

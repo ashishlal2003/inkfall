@@ -2,9 +2,9 @@ import type { Pt } from "./strokes";
 import type { Layout } from "./types";
 
 /** Build zone, in build-screen pixels. Ground is at y = 360 (see world.ts). */
-export const ZONE = { x0: 30, x1: 620, groundY: 360 } as const;
+export const ZONE = { x0: 0, x1: 640, groundY: 360 } as const;
 /** Where every shot starts (left edge of each panel), and its speed per power point in m/s. Shared with the aim preview. */
-export const LAUNCH_X_PX = 14;
+export const LAUNCH_X_PX = -20; // just off the left edge, so the whole canvas is buildable
 export const LAUNCH_Y_PX = 330;
 export const SPEED_PER_POWER = 0.14;
 /** A crown must start above this line, and a crown below it for 2 s loses the round. */

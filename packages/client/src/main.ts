@@ -26,6 +26,7 @@ async function main() {
     });
   };
   syncUi();
+  build.setRound(match.round); // first draw
 
   $("modeSeg").addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest("button");

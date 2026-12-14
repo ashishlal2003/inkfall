@@ -144,7 +144,7 @@ export class Battle {
   private drawPanel(cv: HTMLCanvasElement, sim: Sim, aimable: boolean) {
     const ctx = fitCanvas(cv);
     const snap = sim.snapshot();
-    drawBackdrop(ctx, {});
+    drawBackdrop(ctx, { launcher: true });
     drawStrokes(ctx, snap.strokes, ROUNDS[this.round]!.mat);
     drawCrown(ctx, snap.crown.x, snap.crown.y, snap.crown.r);
     drawShots(ctx, snap.shots);

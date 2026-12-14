@@ -97,7 +97,7 @@ export class BuildScreen {
 
   draw() {
     const ctx = (this.ctx = fitCanvas(this.cv));
-    drawBackdrop(ctx, { zone: true, minLine: true });
+    drawBackdrop(ctx, { minLine: true });
     drawStrokes(ctx, this.cur ? [...this.strokes, this.cur] : this.strokes, ROUNDS[this.round]!.mat);
     if (this.crown) drawCrown(ctx, this.crown.x, this.crown.y, 12);
     const left = Math.max(0, this.budget() - this.used() - this.curLen());
