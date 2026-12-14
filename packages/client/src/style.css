@@ -46,3 +46,11 @@ canvas{display:block;width:100%;aspect-ratio:640/400;background:var(--panel);bor
 .btn.big{font-size:1.15rem;padding:12px 26px;width:100%}
 @keyframes pop{from{transform:scale(.7);opacity:0}to{transform:scale(1);opacity:1}}
 @media (prefers-reduced-motion:reduce){.modal-card{animation:none}}
+
+.btn.small{padding:4px 12px;min-height:32px;margin-left:auto}
+.lead{font-size:1.15rem;max-width:34ch;margin:18px 0 22px}
+.home-buttons{display:flex;flex-direction:column;gap:14px;max-width:420px}
+.btn.huge{font-size:1.7rem;font-weight:700;padding:18px 22px;border-width:3px;border-radius:18px;box-shadow:6px 6px 0 var(--ink);text-align:left}
+.btn.huge small{display:block;font-size:.9rem;font-weight:500;margin-top:2px;opacity:.8}
+.btn.huge:disabled{box-shadow:none;opacity:.5}
+.modal-card .btn.big+.btn.big{margin-top:10px}

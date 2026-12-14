@@ -8,16 +8,21 @@
 </head>
 <body>
 <main>
-  <header><h1>Inkfall</h1><span id="scoreTag" class="tag"></span><span id="roundTag" class="tag"></span></header>
+  <header><h1>Inkfall</h1><span id="scoreTag" class="tag" hidden></span><span id="roundTag" class="tag" hidden></span><button class="btn small" id="homeBtn" hidden>Home</button></header>
 
-  <section id="screen-build">
+  <section id="screen-home">
+    <p class="lead">Draw a tower in ink. Balance a crown on top. Knock down theirs before they knock down yours.</p>
+    <div class="home-buttons">
+      <button class="btn primary huge" id="soloBtn">Solo<small>3 rounds against drawn towers</small></button>
+      <button class="btn huge" id="multiBtn" disabled>Multiplayer<small>Coming soon</small></button>
+    </div>
+  </section>
+
+  <section id="screen-build" hidden>
     <div class="row">
       <div class="seg" id="modeSeg"><button data-m="draw" aria-pressed="true">Draw</button><button data-m="crown" aria-pressed="false">Crown</button></div>
       <button class="btn" id="undo">Undo</button>
       <button class="btn" id="clear">Clear</button>
-      <div class="seg" id="roundSeg">
-        <button data-r="0" aria-pressed="true">Round 1</button><button data-r="1" aria-pressed="false">Round 2</button><button data-r="2" aria-pressed="false">Round 3</button>
-      </div>
     </div>
     <div class="row"><span>Ink</span><div class="meter"><i id="inkFill"></i></div><span class="tag" id="inkTxt"></span><span class="timer" id="buildTimer" title="Build time left"></span></div>
     <canvas id="buildCv" aria-label="Tower drawing area"></canvas>
@@ -41,7 +46,8 @@
     <p id="modalSub" class="modal-sub"></p>
     <div id="modalScore" class="modal-score"></div>
     <p id="modalReason" class="modal-reason"></p>
-    <button class="btn primary big" id="modalBtn">New match</button>
+    <button class="btn primary big" id="modalBtn">Play again</button>
+    <button class="btn big" id="modalHome">Home</button>
   </div>
 </div>
 <script type="module" src="/src/main.ts"></script>

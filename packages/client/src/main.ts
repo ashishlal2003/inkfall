@@ -1,12 +1,14 @@
-import { BUILD_SECONDS, initSim, OPPONENTS, ROUNDS, validateLayout, type Layout } from "@inkfall/sim";
+import { BUILD_SECONDS, initSim, pickSoloOpponents, ROUNDS, validateLayout, type BankTower, type Layout } from "@inkfall/sim";
 import { Battle, type Outcome } from "./battle";
 import { BuildScreen } from "./build";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const WINS_NEEDED = 2;
 
-/** Best of three against the same opponent. Draws are replayed; the match ends at two wins. */
-const match = { round: 0, me: 0, opp: 0, started: false };
+/** Best of three. A draw replays the round; the match ends at two wins. */
+const match = { round: 0, me: 0, opp: 0, opponents: [] as BankTower[] };
+
+type Screen = "home" | "build" | "battle";
 
 async function main() {
   await initSim();
@@ -15,34 +17,17 @@ async function main() {
   let lastOutcome: Outcome = "draw";
   let matchOver = false;
 
+  const show = (s: Screen) => {
+    (["home", "build", "battle"] as Screen[]).forEach((n) => ($(`screen-${n}`).hidden = n !== s));
+    $("homeBtn").hidden = s === "home";
+    $("roundTag").hidden = $("scoreTag").hidden = s === "home";
+  };
+
   const syncUi = () => {
     const r = ROUNDS[match.round]!;
     $("roundTag").textContent = `Round ${match.round + 1} of 3 · ${r.ink} ink · ${r.ammo} shots`;
     $("scoreTag").textContent = `You ${match.me} – ${match.opp} Opponent`;
-    Array.from($("roundSeg").children).forEach((b) => {
-      const btn = b as HTMLButtonElement;
-      btn.setAttribute("aria-pressed", String(+btn.dataset.r! === match.round));
-      btn.disabled = match.started; // free choice only before the first round of a match
-    });
   };
-  syncUi();
-  build.setRound(match.round); // first draw
-
-  $("modeSeg").addEventListener("click", (e) => {
-    const b = (e.target as HTMLElement).closest("button");
-    if (!b) return;
-    Array.from($("modeSeg").children).forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
-    build.setMode(b.dataset.m as "draw" | "crown");
-  });
-  $("roundSeg").addEventListener("click", (e) => {
-    const b = (e.target as HTMLElement).closest("button") as HTMLButtonElement | null;
-    if (!b || b.disabled) return;
-    match.round = +b.dataset.r!;
-    build.setRound(match.round);
-    syncUi();
-  });
-  $("undo").addEventListener("click", () => build.undo());
-  $("clear").addEventListener("click", () => build.reset());
 
   // Build timer: you cannot build forever in a live match. At zero, what you have is submitted.
   let deadline = 0;
@@ -55,29 +40,64 @@ async function main() {
   };
   const startBuildTimer = () => { deadline = performance.now() + BUILD_SECONDS * 1000; clearInterval(timerId); timerId = window.setInterval(tickTimer, 250); tickTimer(); };
   const stopBuildTimer = () => clearInterval(timerId);
-  startBuildTimer();
+
+  /** Back to a clean build screen for the current round. */
+  function openBuild() {
+    build.setRound(match.round);
+    build.reset();
+    $("modeSeg").querySelector<HTMLButtonElement>("[data-m=draw]")!.click();
+    build.msg(`Round ${match.round + 1}: draw a tower, place the crown, press Ready.`);
+    syncUi();
+    show("build");
+    build.draw();
+    startBuildTimer();
+  }
+
+  function goHome() {
+    stopBuildTimer();
+    battle?.stop(); battle = null;
+    $("matchModal").hidden = true;
+    show("home");
+  }
+
+  /** Solo: one random tower per difficulty tier, picked from the bank. Nothing comes from other players. */
+  function startSolo() {
+    match.round = 0; match.me = 0; match.opp = 0; matchOver = false;
+    match.opponents = pickSoloOpponents(Math.random);
+    openBuild();
+  }
+
+  $("soloBtn").addEventListener("click", startSolo);
+  $("homeBtn").addEventListener("click", goHome);
+  $("modalHome").addEventListener("click", goHome);
+
+  $("modeSeg").addEventListener("click", (e) => {
+    const b = (e.target as HTMLElement).closest("button");
+    if (!b) return;
+    Array.from($("modeSeg").children).forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    build.setMode(b.dataset.m as "draw" | "crown");
+  });
+  $("undo").addEventListener("click", () => build.undo());
+  $("clear").addEventListener("click", () => build.reset());
 
   function startBattle(layout: Layout) {
     let final = layout;
     // Only static checks (ink, inside the canvas). Where the crown ends up is the player's problem, as in a live match.
-    if (!validateLayout(final, build.round).ok) final = build.autoLayout();
+    if (!validateLayout(final, match.round).ok) final = build.autoLayout();
     stopBuildTimer();
-    match.started = true;
-    syncUi();
     build.locked = true;
-    $("screen-build").hidden = true;
-    $("screen-battle").hidden = false;
+    show("battle");
     $("result").hidden = true;
     battle = new Battle(
       { targetCv: $("targetCv") as HTMLCanvasElement, meCv: $("meCv") as HTMLCanvasElement, mePanel: $("mePanel"), round: $("hudRound"), time: $("hudTime"), ammo: $("hudAmmo"), msg: $("battleMsg"), countdown: $("countdown"), oppLabel: $("oppLabel") },
-      final, OPPONENTS[build.round]!, build.round, showResult,
+      final, match.opponents[match.round]!, match.round, showResult,
     );
   }
 
   $("ready").addEventListener("click", () => {
     const layout = build.layout();
     if (!layout) return build.msg("Place your crown first.", "bad");
-    const check = validateLayout(layout, build.round);
+    const check = validateLayout(layout, match.round);
     if (!check.ok) return build.msg(check.reason, "bad");
     startBattle(layout);
   });
@@ -89,9 +109,8 @@ async function main() {
     matchOver = match.me >= WINS_NEEDED || match.opp >= WINS_NEEDED;
     syncUi();
     const roundText = (o === "win" ? "You win the round! " : o === "lose" ? "You lose the round. " : "Draw. Replay the round. ") + reason;
-    const matchText = matchOver ? (match.me > match.opp ? " You win the match!" : " You lose the match.") : "";
-    $("resultText").textContent = roundText + matchText;
-    $("next").textContent = matchOver ? "New match" : o === "draw" ? "Replay round" : `Start round ${match.round + 2}`;
+    $("resultText").textContent = roundText;
+    $("next").textContent = o === "draw" ? "Replay round" : `Start round ${match.round + 2}`;
     $("result").hidden = matchOver; // at match end the popover takes over
     if (matchOver) showMatchModal(match.me > match.opp, reason);
   }
@@ -108,21 +127,17 @@ async function main() {
     $("modalBtn").focus();
   }
 
-  const advance = () => {
+  $("next").addEventListener("click", () => {
+    battle?.stop(); battle = null;
+    if (lastOutcome !== "draw") match.round = Math.min(ROUNDS.length - 1, match.round + 1);
+    openBuild();
+  });
+  $("modalBtn").addEventListener("click", () => {
     $("matchModal").hidden = true;
     battle?.stop(); battle = null;
-    if (matchOver) { match.round = 0; match.me = 0; match.opp = 0; match.started = false; matchOver = false; }
-    else if (lastOutcome !== "draw") match.round = Math.min(ROUNDS.length - 1, match.round + 1);
-    build.setRound(match.round);
-    syncUi();
-    $("screen-battle").hidden = true;
-    $("screen-build").hidden = false;
-    build.reset();
-    $("modeSeg").querySelector<HTMLButtonElement>("[data-m=draw]")!.click();
-    build.msg(`Round ${match.round + 1}: draw a new tower, place the crown, press Ready.`);
-    startBuildTimer();
-  };
-  $("next").addEventListener("click", advance);
-  $("modalBtn").addEventListener("click", advance);
+    startSolo();
+  });
+
+  show("home");
 }
 main();

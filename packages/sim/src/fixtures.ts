@@ -2,7 +2,7 @@ import type { Pt } from "./strokes";
 import type { Layout, Shot } from "./types";
 
 // A line from a to b sampled every ~10px with small deterministic wobble, like a hand-drawn stroke.
-function line(a: Pt, b: Pt, seed: number): Pt[] {
+export function line(a: Pt, b: Pt, seed: number): Pt[] {
   const n = Math.max(2, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 10));
   const out: Pt[] = [];
   for (let i = 0; i <= n; i++) {
@@ -45,49 +45,3 @@ export const FIXTURES = [
   { name: "collapse", layout: towerA, shots: shotsA },
   { name: "survival", layout: towerA, shots: shotsB },
 ] as const;
-
-/** Premade opponents for the solo sandbox, one per round. Each stays within that round's ink budget. */
-export interface Opponent {
-  name: string;
-  blurb: string;
-  layout: Layout;
-}
-
-export const OPPONENTS: readonly Opponent[] = [
-  { name: "The Table", blurb: "Two tiers on legs. A friendly start.", layout: towerA },
-  {
-    name: "The Spire",
-    blurb: "Tall and narrow with cross braces. The crown is dropped from above.",
-    layout: {
-      strokes: [
-        line([280, 356], [400, 356], 11),
-        line([300, 356], [300, 150], 12),
-        line([380, 356], [380, 150], 13),
-        line([300, 356], [380, 250], 14),
-        line([380, 356], [300, 250], 15),
-        line([290, 250], [390, 250], 16),
-        line([285, 150], [395, 150], 17),
-      ],
-      crown: { x: 340, y: 90 },
-    },
-  },
-  {
-    name: "The Fortress",
-    blurb: "A wall shields the tower, so you must lob shots over it.",
-    layout: {
-      strokes: [
-        // the tower: wide base, braced legs, platform up top
-        line([350, 356], [560, 356], 21),
-        line([380, 356], [380, 170], 22),
-        line([530, 356], [530, 170], 23),
-        line([380, 356], [530, 263], 24),
-        line([530, 356], [380, 263], 25),
-        line([370, 263], [540, 263], 26),
-        line([370, 170], [540, 170], 27),
-        // the wall: a separate, hollow loop standing in front
-        [[246, 356], [246, 226], [266, 226], [266, 356]],
-      ],
-      crown: { x: 455, y: 100 },
-    },
-  },
-];

@@ -1,4 +1,4 @@
-import { ATTACK_TICKS, GRAVITY, LAUNCH_X_PX, LAUNCH_Y_PX, ROUNDS, SETTLE_TICKS, SPEED_PER_POWER, Sim, TICK_RATE, type Layout, type Opponent, type Shot } from "@inkfall/sim";
+import { ATTACK_TICKS, GRAVITY, LAUNCH_X_PX, LAUNCH_Y_PX, ROUNDS, SETTLE_TICKS, SPEED_PER_POWER, Sim, TICK_RATE, type Layout, type BankTower, type Shot } from "@inkfall/sim";
 import { drawBackdrop, drawCrown, drawShots, drawStrokes, fitCanvas, toWorld } from "./draw";
 
 export type Outcome = "win" | "lose" | "draw";
@@ -33,7 +33,7 @@ export class Battle {
   readonly shotLog: Shot[] = [];
   private onAim = (e: PointerEvent) => this.pointer(e);
 
-  constructor(private ui: BattleUi, myLayout: Layout, opponent: Opponent, private round: number, private onDone: (o: Outcome, reason: string) => void) {
+  constructor(private ui: BattleUi, myLayout: Layout, opponent: BankTower, private round: number, private onDone: (o: Outcome, reason: string) => void) {
     this.me = new Sim(myLayout);
     this.target = new Sim(opponent.layout);
     ui.oppLabel.textContent = `${opponent.name} · drag back to aim, release to fire`;

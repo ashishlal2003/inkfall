@@ -45,7 +45,7 @@ describe("replay", () => {
   });
 });
 
-import { inkUsed, MIN_STROKE_INK, MIN_CROWN_Y, OPPONENTS, ROUNDS, Sim, validateLayout, ZONE } from "../src";
+import { inkUsed, MIN_STROKE_INK, MIN_CROWN_Y, pickSoloOpponents, ROUNDS, Sim, TOWER_BANK, validateLayout, ZONE } from "../src";
 
 describe("rules", () => {
   it("towerA passes validation", () => {
@@ -92,22 +92,31 @@ describe("settling (the crown may be placed anywhere)", () => {
   });
 });
 
-describe("opponents", () => {
-  OPPONENTS.forEach((o, i) => {
-    it(`${o.name} is valid, stands for 45 s untouched, and has its crown above the line`, () => {
-      expect(validateLayout(o.layout, i).ok).toBe(true);
-      const sim = new Sim(o.layout);
+describe("solo tower bank", () => {
+  it("has at least 3 towers in every tier", () => {
+    for (const tier of [0, 1, 2]) expect(TOWER_BANK.filter((t) => t.tier === tier).length).toBeGreaterThanOrEqual(3);
+  });
+  it("picks exactly one tower per tier, from that tier", () => {
+    for (const r of [0, 0.34, 0.99]) {
+      const picked = pickSoloOpponents(() => r);
+      expect(picked.map((t) => t.tier)).toEqual([0, 1, 2]);
+    }
+  });
+  TOWER_BANK.forEach((t) => {
+    it(`${t.name} (tier ${t.tier}) is valid, stands for 45 s untouched, and keeps its crown above the line`, () => {
+      expect(validateLayout(t.layout, t.tier).ok).toBe(true);
+      const sim = new Sim(t.layout);
       sim.settle();
       expect(sim.snapshot().crown.y).toBeLessThan(MIN_CROWN_Y);
-      for (let t = 0; t < 45 * 60; t++) sim.step();
+      for (let i = 0; i < 45 * 60; i++) sim.step();
       expect(sim.crownFellAtTick).toBeNull();
       sim.free();
     });
-    it(`${o.name} can be knocked down by some shot angle`, () => {
-      const angles = [3, 6, 10, 15, 20, 25, 30, 35, 40, 45, 50];
+    it(`${t.name} can be knocked down by some shot angle`, () => {
+      const angles = [3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45, 48];
       const wins = angles.filter((angle) => {
         const shots = [0, 1, 2, 3, 4].map((k) => ({ tick: 30 + k * 40, angle, power: 100 }));
-        return runReplay(o.layout, shots).crownFellAtTick !== null;
+        return runReplay(t.layout, shots).crownFellAtTick !== null;
       });
       expect(wins.length).toBeGreaterThan(0);
     });
