@@ -12,6 +12,8 @@ export const GRAVITY = 9.81; // m/s^2
 const STROKE_RADIUS_PX = 4;
 const PROJECTILE_RADIUS_PX = 9;
 const PEBBLE_DENSITY = 14;
+/** Rolling resistance: the crown loses this much spin (rad/s^2) every tick. Holds it still on slopes under about 6 degrees. */
+const CROWN_ROLL_DECEL = 12;
 const SIMPLIFY_EPS_PX = 2;
 
 let ready: Promise<void> | null = null;
@@ -86,7 +88,7 @@ export class Sim {
       this.strokeViews.push({ body, local: pts.map((p) => [mx(p[0]), my(p[1])] as [number, number]) });
     });
 
-    this.crown = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(mx(layout.crown.x), my(layout.crown.y)).lockRotations());
+    this.crown = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(mx(layout.crown.x), my(layout.crown.y)));
     world.createCollider(RAPIER.ColliderDesc.ball(mx(CROWN_RADIUS_PX)).setFriction(1).setRestitution(0), this.crown);
     this.bodies.push(this.crown);
   }
@@ -104,6 +106,12 @@ export class Sim {
   }
 
   step(): void {
+    // Rolling resistance (arithmetic only, so still deterministic).
+    const w = this.crown.angvel();
+    if (w !== 0) {
+      const drop = CROWN_ROLL_DECEL / TICK_RATE;
+      this.crown.setAngvel(Math.abs(w) <= drop ? 0 : w > 0 ? w - drop : w + drop, true);
+    }
     this.world.step();
     for (const b of this.bodies) {
       const t = b.translation();
