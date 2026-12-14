@@ -86,7 +86,7 @@ export class Sim {
       this.strokeViews.push({ body, local: pts.map((p) => [mx(p[0]), my(p[1])] as [number, number]) });
     });
 
-    this.crown = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(mx(layout.crown.x), my(layout.crown.y)));
+    this.crown = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(mx(layout.crown.x), my(layout.crown.y)).lockRotations());
     world.createCollider(RAPIER.ColliderDesc.ball(mx(CROWN_RADIUS_PX)).setFriction(1).setRestitution(0), this.crown);
     this.bodies.push(this.crown);
   }
@@ -203,6 +203,6 @@ export function settleCheck(layout: Layout, round: number): Check {
   const speed = sim.crownSpeed();
   sim.free();
   if (fell || crownY > MIN_CROWN_Y) return { ok: false, reason: "The crown landed too low. Place it on a higher part of your tower." };
-  if (speed > SETTLE_MAX_SPEED) return { ok: false, reason: "The tower is still moving. Make it steadier." };
+  if (speed > SETTLE_MAX_SPEED) return { ok: false, reason: "Something in your tower is still moving after 3 seconds. Check for thin or leaning parts and try again." };
   return { ok: true };
 }

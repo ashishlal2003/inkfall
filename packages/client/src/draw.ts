@@ -26,6 +26,9 @@ export function toWorld(c: HTMLCanvasElement, e: PointerEvent): [number, number]
 
 export function drawBackdrop(ctx: CanvasRenderingContext2D, opts: { launcher?: boolean; minLine?: boolean }): void {
   ctx.fillStyle = PAPER; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, ZONE.groundY); ctx.lineTo(W, ZONE.groundY); ctx.stroke();
+  ctx.lineWidth = 1;
+  for (let x = -20; x < W + 20; x += 14) { ctx.beginPath(); ctx.moveTo(x, ZONE.groundY); ctx.lineTo(x + 10, ZONE.groundY + 12); ctx.stroke(); }
   if (opts.launcher) {
     // Shots enter from just off the left edge; mark the spot only during the attack.
     ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(2, LAUNCH_Y_PX, 5, 0, Math.PI * 2); ctx.fill();
