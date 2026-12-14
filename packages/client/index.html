@@ -3,19 +3,74 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>Inkfall</title>
+<title>Inkfall: draw a tower, crown it, knock theirs down</title>
+<meta name="description" content="A free 2D browser game. Draw a tower in ink, balance a crown on top, and knock down your opponent's crown before they knock down yours.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Patrick+Hand&family=Work+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/src/style.css">
 </head>
 <body>
 <main>
-  <header><h1>Inkfall</h1><span id="scoreTag" class="tag" hidden></span><span id="roundTag" class="tag" hidden></span><button class="btn small" id="homeBtn" hidden>Home</button></header>
+  <header id="gameHeader" hidden><span class="logo">Inkfall</span><span id="scoreTag" class="tag" hidden></span><span id="roundTag" class="tag" hidden></span><button class="btn small" id="homeBtn" hidden>Home</button></header>
 
-  <section id="screen-home">
-    <p class="lead">Draw a tower in ink. Balance a crown on top. Knock down theirs before they knock down yours.</p>
-    <div class="home-buttons">
-      <button class="btn primary huge" id="soloBtn">Solo<small>3 rounds against drawn towers</small></button>
-      <button class="btn huge" id="multiBtn" disabled>Multiplayer<small>Coming soon</small></button>
+  <section id="screen-home" class="home">
+    <div class="hero">
+      <div class="hero-copy">
+        <div class="brand">
+          <svg viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="30" fill="#dc3f27" stroke="#15151b" stroke-width="5"/><path d="M22 46 L22 32 L31 40 L40 28 L49 40 L58 32 L58 46 Z" fill="#fff"/></svg>
+          <span>Inkfall</span>
+        </div>
+        <h1 class="headline">Draw a tower.<br>Crown it.<br><em>Knock theirs down.</em></h1>
+        <p class="lead">Draw a tower in ink. Balance a crown on top. Knock down theirs before they knock down yours.</p>
+        <div class="home-buttons">
+          <button class="btn primary huge" id="soloBtn">Play solo<small>3 rounds against drawn towers</small></button>
+          <button class="btn huge" id="multiBtn" disabled>Multiplayer<small>Coming soon</small></button>
+        </div>
+        <p class="fine">Free · no sign-up · works on phone and desktop</p>
+      </div>
+
+      <div class="hero-art" aria-hidden="true">
+        <svg viewBox="0 0 420 300" role="img">
+          <g class="art-ground" stroke="#15151b" stroke-linecap="round">
+            <path d="M0 265 L420 265" stroke-width="3" fill="none"/>
+            <path d="M6 268 l9 12 M30 268 l9 12 M54 268 l9 12 M78 268 l9 12 M102 268 l9 12 M126 268 l9 12 M150 268 l9 12 M174 268 l9 12 M198 268 l9 12 M222 268 l9 12 M246 268 l9 12 M270 268 l9 12 M294 268 l9 12 M318 268 l9 12 M342 268 l9 12 M366 268 l9 12 M390 268 l9 12" stroke-width="1.5" fill="none"/>
+          </g>
+          <path class="art-arc" d="M 14 250 Q 150 10 290 118" fill="none" stroke="#55555f" stroke-width="3" stroke-linecap="round" stroke-dasharray="1 11"/>
+          <g class="art-tower" fill="none" stroke="#15151b" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M200 262 L285 260 L370 262"/>
+            <path d="M225 262 L226 226 L225 190"/>
+            <path d="M345 262 L344 226 L345 190"/>
+            <path d="M205 190 L285 192 L365 190"/>
+            <path d="M255 190 L254 160 L255 130"/>
+            <path d="M315 190 L316 160 L315 130"/>
+            <path d="M240 130 L285 131 L330 130"/>
+            <circle cx="285" cy="108" r="17" fill="#dc3f27" stroke-width="4"/>
+            <path d="M274 114 L274 102 L280 108 L285 98 L290 108 L296 102 L296 114 Z" fill="#fff" stroke="none"/>
+          </g>
+          <circle cx="8" cy="250" r="6" fill="#15151b"/>
+          <circle r="8" fill="#15151b">
+            <animateMotion dur="3.2s" repeatCount="indefinite" path="M 14 250 Q 150 10 290 118" keyPoints="0;1;1" keyTimes="0;0.62;1" calcMode="linear"/>
+            <animate attributeName="opacity" values="1;1;0;0" keyTimes="0;0.62;0.64;1" dur="3.2s" repeatCount="indefinite"/>
+          </circle>
+        </svg>
+      </div>
     </div>
+
+    <h2 class="section-title">How to play</h2>
+    <ol class="steps">
+      <li><span class="num">1</span><h3>Draw</h3><p>Sketch a tower in ink. You have <b id="homeBuild">20</b> seconds and a limited ink budget. Your opponent can't see it.</p></li>
+      <li><span class="num">2</span><h3>Crown</h3><p>Drop the crown anywhere. Both towers are revealed and you watch it fall and settle during the countdown.</p></li>
+      <li><span class="num">3</span><h3>Fire</h3><p>Drag back and release to shoot. The first crown to fall loses the round.</p></li>
+    </ol>
+
+    <ul class="rules" aria-label="Rules">
+      <li>Best of 3 rounds</li>
+      <li>More ink every round</li>
+      <li>Keep your crown above the red line</li>
+      <li>Below it for 2 s, you lose</li>
+      <li><b id="homeAttack">45</b> s to shoot</li>
+    </ul>
   </section>
 
   <section id="screen-build" hidden>

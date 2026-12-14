@@ -1,4 +1,4 @@
-import { BUILD_SECONDS, initSim, pickSoloOpponents, ROUNDS, validateLayout, type BankTower, type Layout } from "@inkfall/sim";
+import { ATTACK_SECONDS, BUILD_SECONDS, initSim, pickSoloOpponents, ROUNDS, validateLayout, type BankTower, type Layout } from "@inkfall/sim";
 import { Battle, type Outcome } from "./battle";
 import { BuildScreen } from "./build";
 
@@ -19,6 +19,7 @@ async function main() {
 
   const show = (s: Screen) => {
     (["home", "build", "battle"] as Screen[]).forEach((n) => ($(`screen-${n}`).hidden = n !== s));
+    $("gameHeader").hidden = s === "home";
     $("homeBtn").hidden = s === "home";
     $("roundTag").hidden = $("scoreTag").hidden = s === "home";
   };
@@ -138,6 +139,10 @@ async function main() {
     startSolo();
   });
 
+  $("homeBuild").textContent = String(BUILD_SECONDS);
+  $("homeAttack").textContent = String(ATTACK_SECONDS);
+  // Respect reduced motion: stop the hero animation.
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) document.querySelectorAll(".hero-art animate, .hero-art animateMotion").forEach((n) => n.remove());
   show("home");
 }
 main();
