@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@inkfall/sim": "*"
+    "@inkfall/sim": "*",
+    "flag-icons": "^7.8.0"
   }
 }

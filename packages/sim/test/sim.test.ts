@@ -122,3 +122,32 @@ describe("solo tower bank", () => {
     });
   });
 });
+
+describe("quiet detection (used to tie a round when both sides are out of shots)", () => {
+  it("an untouched settled tower is quiet", () => {
+    const sim = new Sim(towerA);
+    sim.settle();
+    expect(sim.isQuiet()).toBe(true);
+    sim.free();
+  });
+  it("is not quiet while a shot is flying, and is quiet again once everything has stopped", () => {
+    const sim = new Sim(towerA);
+    sim.settle();
+    sim.addShot(3, 50); // a weak shot that bounces off the tower
+    sim.step();
+    expect(sim.isQuiet()).toBe(false);
+    let quietAt = -1;
+    for (let i = 0; i < 45 * 60 && quietAt < 0; i++) { sim.step(); if (sim.isQuiet()) quietAt = i; }
+    expect(quietAt).toBeGreaterThan(0);
+    sim.free();
+  });
+  it("a shot that misses everything is finished once it passes the right edge", () => {
+    const sim = new Sim(towerA);
+    sim.settle();
+    sim.addShot(35, 100); // flies far over the tower
+    let quietAt = -1;
+    for (let i = 0; i < 45 * 60 && quietAt < 0; i++) { sim.step(); if (sim.isQuiet()) quietAt = i; }
+    expect(quietAt).toBeGreaterThan(0);
+    sim.free();
+  });
+});

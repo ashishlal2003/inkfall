@@ -48,6 +48,7 @@ export class Sim {
   private strokeViews: { body: RAPIER.RigidBody; local: [number, number][] }[] = [];
   private crown: RAPIER.RigidBody;
   private shotBodies: RAPIER.RigidBody[] = [];
+  private towerBodyCount = 0;
   private hash = new StateHash();
   private belowMin = 0;
 
@@ -93,12 +94,13 @@ export class Sim {
     this.crown = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(mx(layout.crown.x), my(layout.crown.y)));
     world.createCollider(RAPIER.ColliderDesc.ball(mx(CROWN_RADIUS_PX)).setFriction(1).setRestitution(0), this.crown);
     this.bodies.push(this.crown);
+    this.towerBodyCount = this.bodies.length; // everything after this index is a shot
   }
 
   /** Spawn a shot at the launch point. angle: integer degrees above horizontal. power: 0..100. */
   addShot(angle: number, power: number): void {
     const p = this.world.createRigidBody(
-      RAPIER.RigidBodyDesc.dynamic().setTranslation(mx(LAUNCH_X_PX), my(LAUNCH_Y_PX)).setCcdEnabled(true),
+      RAPIER.RigidBodyDesc.dynamic().setTranslation(mx(LAUNCH_X_PX), my(LAUNCH_Y_PX)).setCcdEnabled(true).setAngularDamping(2),
     );
     this.world.createCollider(RAPIER.ColliderDesc.ball(mx(PROJECTILE_RADIUS_PX)).setDensity(PEBBLE_DENSITY).setFriction(1).setRestitution(0), p);
     const speed = power * SPEED_PER_POWER;
@@ -147,6 +149,28 @@ export class Sim {
     this.crownFellAtTick = null;
     this.crownFellReason = null;
     this.belowMin = 0;
+  }
+
+  /** Shots still in play: on screen and still moving. A shot at rest, or past the right edge, is finished. */
+  activeShots(): number {
+    let n = 0;
+    for (const b of this.shotBodies) {
+      const t = b.translation();
+      const v = b.linvel();
+      if (px(t.x) <= 700 && v.x * v.x + v.y * v.y >= 0.15 * 0.15) n++;
+    }
+    return n;
+  }
+
+  /** True when nothing is moving: no shot in play and every part of the tower and the crown is at rest. */
+  isQuiet(): boolean {
+    if (this.activeShots() > 0) return false;
+    for (let i = 0; i < this.towerBodyCount; i++) {
+      const b = this.bodies[i]!;
+      const v = b.linvel();
+      if (v.x * v.x + v.y * v.y > 0.1 * 0.1 || Math.abs(b.angvel()) > 0.2) return false;
+    }
+    return true;
   }
 
   /** Crown speed in m/s. Used to check the tower has come to rest. */

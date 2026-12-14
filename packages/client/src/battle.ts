@@ -1,8 +1,11 @@
 import { ATTACK_TICKS, GRAVITY, LAUNCH_X_PX, LAUNCH_Y_PX, ROUNDS, SETTLE_TICKS, SPEED_PER_POWER, Sim, TICK_RATE, type Layout, type BankTower, type Shot } from "@inkfall/sim";
+import { AI_BADGE } from "./players";
 import { drawBackdrop, drawCrown, drawShots, drawStrokes, fitCanvas, toWorld } from "./draw";
 
-export type Outcome = "win" | "lose" | "draw";
+/** win/lose: a crown fell. draw: both fell together (replay the round). tie: both sides ran out of shots, nobody scores. */
+export type Outcome = "win" | "lose" | "draw" | "tie";
 const COOLDOWN_TICKS = 30;
+const QUIET_TICKS_FOR_TIE = 60; // 1 s of stillness
 const MAX_PULL_PX = 120;
 
 /** A scripted opponent: fires at your tower on a fixed schedule so incoming shots exist. Replaced by a real player in P3. */
@@ -27,6 +30,7 @@ export class Battle {
   private ammoLeft: number; private cooldown = 0;
   private pending: Shot | null = null;
   private botK = 0;
+  private quietTicks = 0;
   private aim: { from: [number, number]; to: [number, number] } | null = null;
   private done = false;
   /** Everything the player fired. P2 stores this and the server replays it. */
@@ -36,7 +40,7 @@ export class Battle {
   constructor(private ui: BattleUi, myLayout: Layout, opponent: BankTower, private round: number, private onDone: (o: Outcome, reason: string) => void) {
     this.me = new Sim(myLayout);
     this.target = new Sim(opponent.layout);
-    ui.oppLabel.textContent = `${opponent.name} · drag back to aim, release to fire`;
+    ui.oppLabel.innerHTML = `${AI_BADGE} ${opponent.name}`;
     ui.countdown.hidden = false;
     this.ammoLeft = ROUNDS[round]!.ammo;
     const c = ui.targetCv;
@@ -135,15 +139,24 @@ export class Battle {
     this.tick++;
 
     const mf = this.me.crownFellAtTick, tf = this.target.crownFellAtTick;
+    const stalemate = this.outOfShots() && this.me.isQuiet() && this.target.isQuiet();
+    if (!stalemate) this.quietTicks = 0;
     const why = (who: string, r: "ground" | "low" | null) => (r === "ground" ? `${who} crown hit the ground.` : `${who} crown stayed below the red line for 2 seconds.`);
     if (mf !== null || tf !== null) {
       if (mf !== null && tf !== null) this.finish("draw", `${why("Your", this.me.crownFellReason)} ${why("Their", this.target.crownFellReason)}`);
       else if (tf !== null) this.finish("win", why("Their", this.target.crownFellReason));
       else this.finish("lose", why("Your", this.me.crownFellReason));
+    } else if (stalemate) {
+      // Nobody can shoot any more and nothing is moving: waiting would change nothing, so call it a tie.
+      if (++this.quietTicks >= QUIET_TICKS_FOR_TIE) this.finish("tie", "Both sides are out of shots and nothing is moving.");
     } else if (this.tick >= ATTACK_TICKS) {
       const a = this.me.crownHeightPx(), b = this.target.crownHeightPx();
       this.finish(a === b ? "draw" : a > b ? "win" : "lose", "Time ran out: the higher crown wins.");
     }
+  }
+
+  private outOfShots(): boolean {
+    return this.ammoLeft <= 0 && this.botK >= ROUNDS[this.round]!.ammo;
   }
 
   private finish(o: Outcome, reason: string) {

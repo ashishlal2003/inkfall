@@ -12,7 +12,16 @@
 </head>
 <body>
 <main>
-  <header id="gameHeader" hidden><span class="logo">Inkfall</span><span id="scoreTag" class="tag" hidden></span><span id="roundTag" class="tag" hidden></span><button class="btn small" id="homeBtn" hidden>Home</button></header>
+  <header id="gameHeader" hidden>
+    <span class="brand-sm"><svg viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="30" fill="#dc3f27" stroke="#15151b" stroke-width="5"/><path d="M22 46 L22 32 L31 40 L40 28 L49 40 L58 32 L58 46 Z" fill="#fff"/></svg><span class="logo">Inkfall</span></span>
+    <button class="btn small" id="homeBtn">Home</button>
+  </header>
+
+  <div id="scoreboard" class="scoreboard" hidden>
+    <div class="who"><span id="meFlag" class="flag-slot"></span><b>You</b></div>
+    <div class="mid"><div id="scoreNums" class="score">0 – 0</div><div id="roundLabel" class="round-label"></div></div>
+    <div class="who right"><b>Opponent</b><span class="ai-badge" title="Computer opponent">AI</span></div>
+  </div>
 
   <section id="screen-home" class="home">
     <div class="hero">
@@ -74,21 +83,45 @@
   </section>
 
   <section id="screen-build" hidden>
-    <div class="row">
-      <div class="seg" id="modeSeg"><button data-m="draw" aria-pressed="true">Draw</button><button data-m="crown" aria-pressed="false">Crown</button></div>
-      <button class="btn" id="undo">Undo</button>
-      <button class="btn" id="clear">Clear</button>
+    <div class="card build-card">
+      <div class="build-top">
+        <div>
+          <h2 class="build-title">Build your tower</h2>
+          <p class="build-sub">Hidden from your opponent until the reveal.</p>
+        </div>
+        <div class="timer-wrap" title="Build time left"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 9v4l3 2M9 3h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span class="timer" id="buildTimer"></span></div>
+      </div>
+
+      <div class="toolbar">
+        <div class="seg tools" id="modeSeg" role="group" aria-label="Tool">
+          <button data-m="draw" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19z M14 6l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>Draw</button>
+          <button data-m="crown" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18V8l5 5 3-7 3 7 5-5v10z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>Crown</button>
+        </div>
+        <div class="tool-actions">
+          <button class="btn icon" id="undo" title="Undo last stroke"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7L4 12l5 5M4 12h10a6 6 0 010 12" transform="translate(0 -4)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Undo</button>
+          <button class="btn icon" id="clear" title="Clear everything"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Clear</button>
+        </div>
+        <div class="ink-wrap"><span class="ink-label">Ink</span><div class="meter"><i id="inkFill"></i></div><span class="ink-num" id="inkTxt"></span></div>
+      </div>
+
+      <canvas id="buildCv" aria-label="Tower drawing area"></canvas>
+
+      <div class="build-foot">
+        <ul class="checks" aria-label="Progress">
+          <li id="chkTower"><i></i>Draw a tower</li>
+          <li id="chkCrown"><i></i>Place the crown</li>
+        </ul>
+        <button class="btn primary ready" id="ready">Ready</button>
+      </div>
+      <p class="msg" id="bmsg" role="status"></p>
     </div>
-    <div class="row"><span>Ink</span><div class="meter"><i id="inkFill"></i></div><span class="tag" id="inkTxt"></span><span class="timer" id="buildTimer" title="Build time left"></span></div>
-    <canvas id="buildCv" aria-label="Tower drawing area"></canvas>
-    <div class="row"><button class="btn primary" id="ready">Ready</button><span class="msg" id="bmsg" role="status">Draw a base, then build up. Your crown must end above the red dashed line.</span></div>
   </section>
 
   <section id="screen-battle" hidden>
     <div class="hud"><b id="hudRound"></b><b id="hudTime"></b><span id="hudAmmo" class="pips"></span></div>
     <div class="stage"><div id="countdown" class="countdown" hidden></div><div class="panels">
-      <div class="panel"><span class="plabel" id="oppLabel">Opponent</span><canvas id="targetCv"></canvas></div>
-      <div class="panel" id="mePanel"><span class="plabel">You</span><canvas id="meCv"></canvas><div class="warn"></div></div>
+      <div class="panel"><span class="plabel" id="oppLabel"></span><canvas id="targetCv"></canvas></div>
+      <div class="panel" id="mePanel"><span class="plabel" id="meLabel"></span><canvas id="meCv"></canvas><div class="warn"></div></div>
     </div></div>
     <div class="row"><span class="msg" id="battleMsg" role="status"></span></div>
     <div id="result" class="result" hidden><b id="resultText"></b><button class="btn primary" id="next">Next</button></div>

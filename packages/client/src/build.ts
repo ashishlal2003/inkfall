@@ -12,6 +12,8 @@ export class BuildScreen {
   private crown: { x: number; y: number } | null = null;
   private mode: "draw" | "crown" = "draw";
   locked = false;
+  /** Called after every redraw so the page can update its checklist. */
+  onChange: ((s: { strokes: number; crown: boolean }) => void) | null = null;
   private ctx: CanvasRenderingContext2D;
 
   constructor(private cv: HTMLCanvasElement, private ui: { fill: HTMLElement; txt: HTMLElement; msg: HTMLElement }) {
@@ -122,5 +124,6 @@ export class BuildScreen {
     const left = Math.max(0, this.budget() - this.used() - this.curLen());
     this.ui.fill.style.width = (left / this.budget()) * 100 + "%";
     this.ui.txt.textContent = `${Math.round(left)} / ${this.budget()}`;
+    this.onChange?.({ strokes: this.strokes.length, crown: this.crown !== null });
   }
 }

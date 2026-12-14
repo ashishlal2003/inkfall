@@ -1,14 +1,18 @@
+import "flag-icons/css/flag-icons.min.css";
 import { ATTACK_SECONDS, BUILD_SECONDS, initSim, pickSoloOpponents, ROUNDS, validateLayout, type BankTower, type Layout } from "@inkfall/sim";
 import { Battle, type Outcome } from "./battle";
 import { BuildScreen } from "./build";
+import { flagHtml, playerCountry } from "./players";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const WINS_NEEDED = 2;
+const NEXT_ROUND_SECONDS = 3;
 
-/** Best of three. A draw replays the round; the match ends at two wins. */
+/** Best of three. A tie or a win/loss moves to the next round; a draw (both crowns fell together) replays it. */
 const match = { round: 0, me: 0, opp: 0, opponents: [] as BankTower[] };
 
 type Screen = "home" | "build" | "battle";
+type MatchResult = "win" | "lose" | "draw";
 
 async function main() {
   await initSim();
@@ -17,17 +21,27 @@ async function main() {
   let lastOutcome: Outcome = "draw";
   let matchOver = false;
 
+  const country = playerCountry();
+  $("meFlag").innerHTML = flagHtml(country);
+  $("meLabel").innerHTML = `${flagHtml(country)} You`;
+
   const show = (s: Screen) => {
     (["home", "build", "battle"] as Screen[]).forEach((n) => ($(`screen-${n}`).hidden = n !== s));
     $("gameHeader").hidden = s === "home";
-    $("homeBtn").hidden = s === "home";
-    $("roundTag").hidden = $("scoreTag").hidden = s === "home";
+    $("scoreboard").hidden = s === "home";
   };
 
   const syncUi = () => {
     const r = ROUNDS[match.round]!;
-    $("roundTag").textContent = `Round ${match.round + 1} of 3 · ${r.ink} ink · ${r.ammo} shots`;
-    $("scoreTag").textContent = `You ${match.me} – ${match.opp} Opponent`;
+    $("scoreNums").textContent = `${match.me} – ${match.opp}`;
+    $("roundLabel").textContent = `Round ${match.round + 1} of ${ROUNDS.length} · ${r.ink} ink · ${r.ammo} shots`;
+  };
+
+  // Checklist on the build screen: Ready unlocks once there is a tower and a crown.
+  build.onChange = ({ strokes, crown }) => {
+    $("chkTower").classList.toggle("done", strokes > 0);
+    $("chkCrown").classList.toggle("done", crown);
+    ($("ready") as HTMLButtonElement).disabled = !(strokes > 0 && crown);
   };
 
   // Build timer: you cannot build forever in a live match. At zero, what you have is submitted.
@@ -42,6 +56,27 @@ async function main() {
   const startBuildTimer = () => { deadline = performance.now() + BUILD_SECONDS * 1000; clearInterval(timerId); timerId = window.setInterval(tickTimer, 250); tickTimer(); };
   const stopBuildTimer = () => clearInterval(timerId);
 
+  // Between rounds: a short automatic countdown, because in a live match nobody can wait forever.
+  let advanceTimer = 0;
+  const stopAdvance = () => clearInterval(advanceTimer);
+  function scheduleAdvance(label: string) {
+    let left = NEXT_ROUND_SECONDS;
+    const paint = () => ($("next").textContent = `${label} in ${left}…`);
+    paint();
+    stopAdvance();
+    advanceTimer = window.setInterval(() => {
+      left--;
+      if (left <= 0) advance();
+      else paint();
+    }, 1000);
+  }
+  function advance() {
+    stopAdvance();
+    battle?.stop(); battle = null;
+    if (lastOutcome !== "draw") match.round = Math.min(ROUNDS.length - 1, match.round + 1);
+    openBuild();
+  }
+
   /** Back to a clean build screen for the current round. */
   function openBuild() {
     build.setRound(match.round);
@@ -55,7 +90,7 @@ async function main() {
   }
 
   function goHome() {
-    stopBuildTimer();
+    stopBuildTimer(); stopAdvance();
     battle?.stop(); battle = null;
     $("matchModal").hidden = true;
     show("home");
@@ -107,32 +142,35 @@ async function main() {
     lastOutcome = o;
     if (o === "win") match.me++;
     else if (o === "lose") match.opp++;
-    matchOver = match.me >= WINS_NEEDED || match.opp >= WINS_NEEDED;
+    const lastRound = match.round >= ROUNDS.length - 1;
+    // Over when someone has two wins, or after the last round (unless that round is a draw, which is replayed).
+    matchOver = match.me >= WINS_NEEDED || match.opp >= WINS_NEEDED || (lastRound && o !== "draw");
     syncUi();
-    const roundText = (o === "win" ? "You win the round! " : o === "lose" ? "You lose the round. " : "Draw. Replay the round. ") + reason;
-    $("resultText").textContent = roundText;
-    $("next").textContent = o === "draw" ? "Replay round" : `Start round ${match.round + 2}`;
-    $("result").hidden = matchOver; // at match end the popover takes over
-    if (matchOver) showMatchModal(match.me > match.opp, reason);
+    const head = o === "win" ? "You win the round! " : o === "lose" ? "You lose the round. " : o === "tie" ? "Round tied. " : "Draw. The round is replayed. ";
+    $("resultText").textContent = head + reason;
+    if (matchOver) {
+      $("result").hidden = true; // the popover takes over
+      showMatchModal(match.me > match.opp ? "win" : match.me < match.opp ? "lose" : "draw", reason);
+    } else {
+      $("result").hidden = false;
+      scheduleAdvance(o === "draw" ? "Replaying the round" : `Round ${match.round + 2} starts`);
+    }
   }
 
-  function showMatchModal(won: boolean, reason: string) {
+  function showMatchModal(result: MatchResult, reason: string) {
     const modal = $("matchModal");
-    modal.classList.toggle("won", won);
-    modal.classList.toggle("lost", !won);
-    $("modalTitle").textContent = won ? "You win!" : "You lose";
-    $("modalSub").textContent = won ? "Your crown is still standing." : "Your crown fell.";
+    modal.classList.toggle("won", result === "win");
+    modal.classList.toggle("lost", result === "lose");
+    modal.classList.toggle("drawn", result === "draw");
+    $("modalTitle").textContent = result === "win" ? "You win!" : result === "lose" ? "You lose" : "It's a draw";
+    $("modalSub").textContent = result === "win" ? "Your crown is still standing." : result === "lose" ? "Your crown fell." : "Neither side could finish it.";
     $("modalScore").textContent = `${match.me} – ${match.opp}`;
     $("modalReason").textContent = reason;
     modal.hidden = false;
     $("modalBtn").focus();
   }
 
-  $("next").addEventListener("click", () => {
-    battle?.stop(); battle = null;
-    if (lastOutcome !== "draw") match.round = Math.min(ROUNDS.length - 1, match.round + 1);
-    openBuild();
-  });
+  $("next").addEventListener("click", advance); // skip the wait
   $("modalBtn").addEventListener("click", () => {
     $("matchModal").hidden = true;
     battle?.stop(); battle = null;
