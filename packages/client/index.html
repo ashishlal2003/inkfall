@@ -47,20 +47,26 @@
           </g>
           <path class="art-arc" d="M 14 250 Q 150 10 290 118" fill="none" stroke="#55555f" stroke-width="3" stroke-linecap="round" stroke-dasharray="1 11"/>
           <g class="art-tower" fill="none" stroke="#15151b" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M200 262 L285 260 L370 262"/>
-            <path d="M225 262 L226 226 L225 190"/>
-            <path d="M345 262 L344 226 L345 190"/>
-            <path d="M205 190 L285 192 L365 190"/>
-            <path d="M255 190 L254 160 L255 130"/>
-            <path d="M315 190 L316 160 L315 130"/>
-            <path d="M240 130 L285 131 L330 130"/>
-            <circle cx="285" cy="108" r="17" fill="#dc3f27" stroke-width="4"/>
-            <path d="M274 114 L274 102 L280 108 L285 98 L290 108 L296 102 L296 114 Z" fill="#fff" stroke="none"/>
+            <g class="t-bot">
+              <path d="M200 262 L285 260 L370 262"/>
+              <path d="M225 262 L226 226 L225 190"/>
+              <path d="M345 262 L344 226 L345 190"/>
+              <path d="M205 190 L285 192 L365 190"/>
+            </g>
+            <g class="t-mid">
+              <path d="M255 190 L254 160 L255 130"/>
+              <path d="M315 190 L316 160 L315 130"/>
+              <path d="M240 130 L285 131 L330 130"/>
+            </g>
+            <g class="t-crown">
+              <circle cx="285" cy="108" r="17" fill="#dc3f27" stroke-width="4"/>
+              <path d="M274 114 L274 102 L280 108 L285 98 L290 108 L296 102 L296 114 Z" fill="#fff" stroke="none"/>
+            </g>
           </g>
           <circle cx="8" cy="250" r="6" fill="#15151b"/>
           <circle r="8" fill="#15151b">
-            <animateMotion dur="3.2s" repeatCount="indefinite" path="M 14 250 Q 150 10 290 118" keyPoints="0;1;1" keyTimes="0;0.62;1" calcMode="linear"/>
-            <animate attributeName="opacity" values="1;1;0;0" keyTimes="0;0.62;0.64;1" dur="3.2s" repeatCount="indefinite"/>
+            <animateMotion dur="5s" repeatCount="indefinite" path="M 14 250 Q 150 10 290 118" keyPoints="0;1;1" keyTimes="0;0.5;1" calcMode="linear"/>
+            <animate attributeName="opacity" values="1;1;0;0" keyTimes="0;0.5;0.52;1" dur="5s" repeatCount="indefinite"/>
           </circle>
         </svg>
       </div>

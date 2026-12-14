@@ -2,7 +2,7 @@ import RAPIER from "@dimforge/rapier2d-deterministic-compat";
 import { cosDeg, sinDeg } from "./math";
 import { StateHash } from "./hash";
 import { simplify, stadium, strokesTouch } from "./strokes";
-import { CROWN_RADIUS_PX, LAUNCH_X_PX, LAUNCH_Y_PX, SPEED_PER_POWER, MIN_CROWN_TICKS, MIN_CROWN_Y, SETTLE_TICKS, inAnyZone, type Zone } from "./rules";
+import { CROWN_RADIUS_PX, LAUNCH_X_PX, LAUNCH_Y_PX, SPEED_PER_POWER, MIN_CROWN_TICKS, MIN_CROWN_Y, SETTLE_TICKS, WELD_OVERLAP_PX, inAnyZone, type Zone } from "./rules";
 import type { Layout, ReplayResult, Shot } from "./types";
 
 export const TICK_RATE = 60;
@@ -27,6 +27,7 @@ const my = (px: number) => (GROUND_Y - px) / PX_PER_M; // flip: Rapier y is up
 
 const px = (m: number) => m * PX_PER_M;
 const pyFromM = (m: number) => GROUND_Y - m * PX_PER_M;
+
 
 export interface Snapshot {
   strokes: [number, number][][];
@@ -61,13 +62,14 @@ export class Sim {
     const ground = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(mx(320), -0.5));
     world.createCollider(RAPIER.ColliderDesc.cuboid(30, 0.5).setFriction(1), ground);
 
-    // Strokes that touch or overlap are merged into one rigid body (a "weld").
-    // Separate bodies that overlap push each other apart and the tower explodes (DESIGN.md D7).
+    // Only strokes that truly OVERLAP (centre lines closer than WELD_OVERLAP_PX) are merged into one rigid body.
+    // Overlapping separate bodies get shoved apart by the solver and the tower flies apart (DESIGN.md D27).
+    // Strokes that merely rest on, or sit near, each other stay separate bodies and the physics decides if they hold.
     const simple = layout.strokes.map((st) => simplify(st, SIMPLIFY_EPS_PX));
     const parent = simple.map((_, i) => i);
     const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i]!)));
     for (let i = 0; i < simple.length; i++) for (let j = i + 1; j < simple.length; j++) {
-      if (find(i) !== find(j) && strokesTouch(simple[i]!, simple[j]!, 2 * STROKE_RADIUS_PX)) parent[find(j)] = find(i);
+      if (find(i) !== find(j) && strokesTouch(simple[i]!, simple[j]!, WELD_OVERLAP_PX)) parent[find(j)] = find(i);
     }
     const groupBody = new Map<number, RAPIER.RigidBody>();
     simple.forEach((pts, si) => {

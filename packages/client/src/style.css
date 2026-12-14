@@ -64,9 +64,15 @@ canvas{display:block;width:100%;aspect-ratio:640/400;background:var(--panel);bor
 .fine{margin:18px 0 0;font-size:.85rem;color:var(--ink2)}
 .hero-art{background:var(--panel);border:3px solid var(--ink);border-radius:22px;box-shadow:8px 8px 0 var(--ink);padding:8px;transform:rotate(1.2deg)}
 .hero-art svg{display:block;width:100%;height:auto;background:var(--paper);border-radius:14px}
-.art-tower{transform-box:fill-box;transform-origin:50% 100%;animation:wobble 3.2s ease-out infinite}
-@keyframes wobble{0%,62%{transform:rotate(0)}66%{transform:rotate(2.4deg)}74%{transform:rotate(-1.6deg)}84%,100%{transform:rotate(0)}}
-@media (prefers-reduced-motion:reduce){.art-tower{animation:none}}
+/* The shot lands at 50% of the 5 s loop: the crown pops off, the top tier tumbles, the base shudders. Then the scene resets. */
+.t-bot,.t-mid,.t-crown{transform-box:fill-box;animation-duration:5s;animation-iteration-count:infinite;animation-timing-function:cubic-bezier(.5,0,.9,.6)}
+.t-bot{transform-origin:50% 100%;animation-name:fall-bot}
+.t-mid{transform-origin:50% 100%;animation-name:fall-mid}
+.t-crown{transform-origin:50% 50%;animation-name:fall-crown}
+@keyframes fall-crown{0%,50%{transform:none;opacity:1}58%{transform:translate(34px,-26px) rotate(120deg)}72%{transform:translate(76px,150px) rotate(380deg);opacity:1}78%{transform:translate(82px,152px) rotate(430deg)}90%{transform:translate(82px,152px) rotate(430deg);opacity:1}94%{opacity:0;transform:translate(82px,152px) rotate(430deg)}94.1%{transform:none}97%,100%{opacity:1;transform:none}}
+@keyframes fall-mid{0%,50%{transform:none;opacity:1}60%{transform:translate(8px,-4px) rotate(8deg)}74%{transform:translate(52px,64px) rotate(62deg)}80%{transform:translate(58px,70px) rotate(70deg)}90%{transform:translate(58px,70px) rotate(70deg);opacity:1}94%{opacity:0;transform:translate(58px,70px) rotate(70deg)}94.1%{transform:none}97%,100%{opacity:1;transform:none}}
+@keyframes fall-bot{0%,50%{transform:none}53%{transform:rotate(1.6deg)}57%{transform:rotate(-1.2deg)}62%{transform:rotate(.6deg)}68%,100%{transform:none}}
+@media (prefers-reduced-motion:reduce){.t-bot,.t-mid,.t-crown{animation:none}}
 .section-title{font-size:2rem;margin:26px 0 10px}
 .steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
 .steps li{position:relative;background:var(--panel);border:2.5px solid var(--ink);border-radius:16px;box-shadow:5px 5px 0 var(--ink);padding:16px 16px 14px}

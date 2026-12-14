@@ -64,6 +64,8 @@ export function inAnyZone(zones: readonly Zone[], x: number, y: number): boolean
 /** Towers and crowns settle for 3 s (180 ticks) before the round starts, so a dropped crown has time to land. */
 export const SETTLE_TICKS = 180;
 export const CROWN_RADIUS_PX = 12;
+/** Two strokes whose centre lines come closer than this overlap (strokes are 8 px thick) and are welded; touching at 8 px is not. */
+export const WELD_OVERLAP_PX = 6;
 /** A tap or tiny stroke still costs this much ink, so you cannot make free dots. */
 export const MIN_STROKE_INK = 6;
 /** Time limits. Build is hidden from the opponent; attack is simultaneous. Change here to tune pace. */

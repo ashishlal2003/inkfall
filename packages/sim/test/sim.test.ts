@@ -202,3 +202,16 @@ describe("red zones", () => {
     expect(b.finalHash).toBe(a.finalHash);
   });
 });
+
+describe("separate bodies for strokes that only rest on each other", () => {
+  const run = (l: Layout) => { const s = new Sim(l); s.settle(); s.beginAttack(); for (let i = 0; i < 600; i++) s.step(); const ok = s.crownFellAtTick === null; s.free(); return ok; };
+  const posts: [number, number][][] = [[[250, 356], [250, 150]], [[390, 356], [390, 150]]];
+  it("a plank 3 px or 25 px above two posts drops onto them and holds", () => {
+    expect(run({ strokes: [...posts, [[240, 139], [400, 139]]], crown: { x: 320, y: 118 } })).toBe(true);
+    expect(run({ strokes: [...posts, [[240, 125], [400, 125]]], crown: { x: 320, y: 105 } })).toBe(true);
+  });
+  it("overlapping and crossing strokes still hold (they are welded, not shoved apart)", () => {
+    expect(run({ strokes: [...posts, [[240, 152], [400, 152]]], crown: { x: 320, y: 130 } })).toBe(true);
+    expect(run({ strokes: [...posts, [[250, 350], [390, 160]], [[390, 350], [250, 160]], [[240, 152], [400, 152]]], crown: { x: 320, y: 130 } })).toBe(true);
+  });
+});
