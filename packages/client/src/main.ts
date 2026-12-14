@@ -2,7 +2,7 @@ import "flag-icons/css/flag-icons.min.css";
 import { ATTACK_SECONDS, BUILD_SECONDS, initSim, pickSoloOpponents, ROUNDS, validateLayout, type BankTower, type Layout } from "@inkfall/sim";
 import { Battle, type Outcome } from "./battle";
 import { BuildScreen } from "./build";
-import { flagHtml, playerCountry } from "./players";
+import { COUNTRIES, countryName, flagHtml, playerCountry, setPlayerCountry } from "./players";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const WINS_NEEDED = 2;
@@ -21,9 +21,18 @@ async function main() {
   let lastOutcome: Outcome = "draw";
   let matchOver = false;
 
-  const country = playerCountry();
-  $("meFlag").innerHTML = flagHtml(country);
-  $("meLabel").innerHTML = `${flagHtml(country)} You`;
+  const paintFlag = () => {
+    const c = playerCountry();
+    $("meFlag").innerHTML = flagHtml(c);
+    $("meLabel").innerHTML = `${flagHtml(c)} You`;
+    ($("countrySel") as HTMLSelectElement).value = c ?? "";
+  };
+  const sel = $("countrySel") as HTMLSelectElement;
+  const cur = playerCountry();
+  const codes = cur && !COUNTRIES.includes(cur) ? [cur, ...COUNTRIES] : COUNTRIES;
+  sel.innerHTML = codes.map((c) => `<option value="${c}">${countryName(c)}</option>`).join("");
+  sel.addEventListener("change", () => { setPlayerCountry(sel.value); paintFlag(); });
+  paintFlag();
 
   const show = (s: Screen) => {
     (["home", "build", "battle"] as Screen[]).forEach((n) => ($(`screen-${n}`).hidden = n !== s));

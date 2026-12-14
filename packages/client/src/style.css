@@ -133,3 +133,6 @@ header{display:flex;align-items:center;justify-content:space-between;gap:10px;ma
   .scoreboard{padding:8px 10px;gap:6px}
   .who{font-size:.95rem}
 }
+.flag-pick{position:relative;display:inline-flex;cursor:pointer;border-radius:6px}
+.flag-pick:hover,.flag-pick:focus-within{outline:2px dashed var(--ink);outline-offset:3px}
+.flag-pick select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px}
