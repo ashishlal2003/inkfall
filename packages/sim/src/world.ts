@@ -2,14 +2,13 @@ import RAPIER from "@dimforge/rapier2d-deterministic-compat";
 import { cosDeg, sinDeg } from "./math";
 import { StateHash } from "./hash";
 import { simplify, stadium, strokesTouch } from "./strokes";
-import { MIN_CROWN_TICKS, MIN_CROWN_Y, SETTLE_TICKS, validateLayout, type Check } from "./rules";
+import { CROWN_RADIUS_PX, MIN_CROWN_TICKS, MIN_CROWN_Y, SETTLE_MAX_SPEED, SETTLE_TICKS, validateLayout, type Check } from "./rules";
 import type { Layout, ReplayResult, Shot } from "./types";
 
 export const TICK_RATE = 60;
 export const GROUND_Y = 360; // px
 const PX_PER_M = 50;
 const STROKE_RADIUS_PX = 4;
-const CROWN_RADIUS_PX = 12;
 const PROJECTILE_RADIUS_PX = 9;
 const LAUNCH_X_PX = 100;
 const LAUNCH_Y_PX = 330;
@@ -123,6 +122,26 @@ export class Sim {
     this.tick++;
   }
 
+  /**
+   * Let the tower and crown fall into place before the round starts (the crown may be placed in mid-air).
+   * Afterwards the tick counter and crown-fall tracking restart, so attack tick 0 is the settled state.
+   * Everyone (both clients and the server) must call this before applying shots.
+   */
+  settle(): { fell: boolean } {
+    for (let i = 0; i < SETTLE_TICKS; i++) this.step();
+    const fell = this.crownFellAtTick !== null;
+    this.tick = 0;
+    this.crownFellAtTick = null;
+    this.belowMin = 0;
+    return { fell };
+  }
+
+  /** Crown speed in m/s. Used to check the tower has come to rest. */
+  crownSpeed(): number {
+    const v = this.crown.linvel();
+    return Math.sqrt(v.x * v.x + v.y * v.y);
+  }
+
   get hashHex(): string {
     return this.hash.hex();
   }
@@ -158,6 +177,7 @@ export class Sim {
 
 export function runReplay(layout: Layout, shots: readonly Shot[], ticks = 45 * TICK_RATE): ReplayResult {
   const sim = new Sim(layout);
+  sim.settle();
   const queue = [...shots].sort((a, b) => a.tick - b.tick);
   let next = 0;
   const checkpoints: string[] = [];
@@ -174,17 +194,16 @@ export function runReplay(layout: Layout, shots: readonly Shot[], ticks = 45 * T
   return result;
 }
 
-/** Server and client both run this: the tower must pass static checks and then survive 1 s of settling. */
+/** Server and client both run this: static checks, then 3 s of settling. The crown must land above the line and be at rest. */
 export function settleCheck(layout: Layout, round: number): Check {
   const v = validateLayout(layout, round);
   if (!v.ok) return v;
   const sim = new Sim(layout);
-  for (let i = 0; i < SETTLE_TICKS; i++) sim.step();
-  const fell = sim.crownFellAtTick !== null;
-  const heightPx = sim.crownHeightPx();
+  const { fell } = sim.settle();
+  const crownY = GROUND_Y - sim.crownHeightPx();
+  const speed = sim.crownSpeed();
   sim.free();
-  if (fell || GROUND_Y - heightPx > MIN_CROWN_Y) {
-    return { ok: false, reason: "The crown slid off or sank below the line. Place it again." };
-  }
+  if (fell || crownY > MIN_CROWN_Y) return { ok: false, reason: "The crown landed too low. Place it on a higher part of your tower." };
+  if (speed > SETTLE_MAX_SPEED) return { ok: false, reason: "The tower is still moving. Make it steadier." };
   return { ok: true };
 }

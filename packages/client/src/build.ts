@@ -1,4 +1,4 @@
-import { crownSupported, inkUsed, MIN_CROWN_Y, ROUNDS, ZONE, type Layout } from "@inkfall/sim";
+import { CROWN_RADIUS_PX, inkUsed, MIN_STROKE_INK, ROUNDS, ZONE, type Layout } from "@inkfall/sim";
 import { drawBackdrop, drawCrown, drawStrokes, fitCanvas, toWorld } from "./draw";
 
 type P = [number, number];
@@ -29,13 +29,12 @@ export class BuildScreen {
 
   setMode(m: "draw" | "crown") {
     this.mode = m;
-    this.msg(m === "crown" ? "Tap above your ink, over the dashed line." : "Draw inside the shaded zone.");
+    this.msg(m === "crown" ? "Tap where the crown should start. It drops onto your tower." : "Draw anywhere inside the build area.");
   }
 
   setRound(r: number) {
     this.round = r;
     while (this.strokes.length && this.used() > this.budget()) this.strokes.pop();
-    this.dropCrownIfUnsupported();
     this.draw();
   }
 
@@ -45,7 +44,6 @@ export class BuildScreen {
   undo() {
     if (this.locked) return;
     this.strokes.pop();
-    this.dropCrownIfUnsupported();
     this.draw();
   }
 
@@ -54,26 +52,18 @@ export class BuildScreen {
     return { strokes: this.strokes.map((s) => s.map((p) => [p[0], p[1]] as P)), crown: { ...this.crown } };
   }
 
-  private dropCrownIfUnsupported() {
-    if (this.crown && !crownSupported(this.strokes, this.crown.x, this.crown.y)) {
-      this.crown = null;
-      this.msg("Your crown lost its support and was removed.", "bad");
-    }
-  }
-
   private down(e: PointerEvent) {
     if (this.locked) return;
     const p = toWorld(this.cv, e);
     if (this.mode === "crown") {
-      if (p[0] < ZONE.x0 || p[0] > ZONE.x1) return this.msg("Place the crown inside the build zone.", "bad");
-      if (p[1] >= MIN_CROWN_Y) return this.msg("Too low. The crown has to sit above the dashed line.", "bad");
-      if (!crownSupported(this.strokes, p[0], p[1])) return this.msg("Nothing under it. Put the crown right above your ink.", "bad");
+      if (p[0] < ZONE.x0 || p[0] > ZONE.x1) return this.msg("Place the crown inside the build area.", "bad");
+      if (p[1] > ZONE.groundY - CROWN_RADIUS_PX) return this.msg("That is under the ground.", "bad");
       this.crown = { x: p[0], y: p[1] };
-      this.msg("Crown placed. Press Ready.", "ok");
+      this.msg("Crown placed. It will drop and settle when you press Ready.", "ok");
       return this.draw();
     }
-    if (p[0] < ZONE.x0 || p[0] > ZONE.x1 || p[1] > ZONE.groundY) return this.msg("Draw inside the shaded zone, above the ground.", "bad");
-    if (this.used() >= this.budget()) return this.msg("Out of ink.", "bad");
+    if (p[0] < ZONE.x0 || p[0] > ZONE.x1 || p[1] > ZONE.groundY) return this.msg("Draw inside the build area, above the ground.", "bad");
+    if (this.budget() - this.used() < MIN_STROKE_INK) return this.msg("Out of ink.", "bad");
     this.cv.setPointerCapture(e.pointerId);
     this.cur = [p];
     this.draw();
@@ -102,7 +92,6 @@ export class BuildScreen {
     if (!this.cur) return;
     this.strokes.push(this.cur);
     this.cur = null;
-    this.dropCrownIfUnsupported();
     this.draw();
   }
 

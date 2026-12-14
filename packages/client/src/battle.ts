@@ -35,6 +35,8 @@ export class Battle {
   constructor(private ui: BattleUi, myLayout: Layout, targetLayout: Layout, private round: number, private onDone: (o: Outcome) => void) {
     this.me = new Sim(myLayout);
     this.target = new Sim(targetLayout);
+    // Towers fall into place first, exactly as the server will do when it replays the round.
+    this.me.settle(); this.target.settle();
     this.ammoLeft = ROUNDS[round]!.ammo;
     const c = ui.targetCv;
     c.addEventListener("pointerdown", this.onAim);

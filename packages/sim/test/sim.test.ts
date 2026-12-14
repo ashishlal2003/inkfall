@@ -45,7 +45,7 @@ describe("replay", () => {
   });
 });
 
-import { inkUsed, settleCheck, validateLayout, ZONE } from "../src";
+import { inkUsed, MIN_STROKE_INK, settleCheck, validateLayout, ZONE } from "../src";
 
 describe("rules", () => {
   it("towerA passes validation and settling in round 3 (enough ink)", () => {
@@ -59,12 +59,21 @@ describe("rules", () => {
     expect(validateLayout(towerA, 0).ok).toBe(true);
     expect(validateLayout(extra, 0).ok).toBe(false);
   });
-  it("rejects a floating or low crown and ink outside the zone", () => {
-    expect(validateLayout({ ...towerA, crown: { x: 320, y: 60 } }, 2).ok).toBe(false);
-    expect(validateLayout({ ...towerA, crown: { x: 320, y: 250 } }, 2).ok).toBe(false);
-    expect(validateLayout({ strokes: [[[ZONE.x0 - 5, 300], [ZONE.x0 + 20, 300]]], crown: { x: 200, y: 150 } }, 2).ok).toBe(false);
+  it("a tap costs ink, so dots are not free", () => {
+    expect(inkUsed([[[300, 300]]])).toBe(MIN_STROKE_INK);
   });
-  it("rejects a crown that slides off a tilted stick during settling", () => {
+  it("rejects ink or crown outside the build area", () => {
+    expect(validateLayout({ strokes: [[[ZONE.x0 - 5, 300], [ZONE.x0 + 20, 300]]], crown: { x: 200, y: 150 } }, 2).ok).toBe(false);
+    expect(validateLayout({ ...towerA, crown: { x: ZONE.x1 + 5, y: 100 } }, 2).ok).toBe(false);
+    expect(validateLayout({ ...towerA, crown: { x: 320, y: 355 } }, 2).ok).toBe(false);
+  });
+  it("a crown dropped from high in the air lands on the tower", () => {
+    expect(settleCheck({ ...towerA, crown: { x: 320, y: 40 } }, 2).ok).toBe(true);
+  });
+  it("a crown placed beside the tower falls to the ground and is rejected", () => {
+    expect(settleCheck({ ...towerA, crown: { x: 580, y: 100 } }, 2).ok).toBe(false);
+  });
+  it("rejects a crown that slides off a tilted stick", () => {
     const stick = { strokes: [[[300, 358], [330, 200]] as [number, number][]], crown: { x: 331, y: 180 } };
     expect(validateLayout(stick, 2).ok).toBe(true);
     expect(settleCheck(stick, 2).ok).toBe(false);

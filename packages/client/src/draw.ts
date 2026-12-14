@@ -5,7 +5,6 @@ export const H = 400;
 const INK = "#15151b";
 const ACCENT = "#dc3f27";
 const PAPER = "#ffffff";
-const ZONE_FILL = "rgba(216,216,208,0.35)";
 
 /** Match the canvas backing store to its on-screen size and map world pixels (640x400) onto it. */
 export function fitCanvas(c: HTMLCanvasElement): CanvasRenderingContext2D {
@@ -27,7 +26,13 @@ export function toWorld(c: HTMLCanvasElement, e: PointerEvent): [number, number]
 
 export function drawBackdrop(ctx: CanvasRenderingContext2D, opts: { zone?: boolean; minLine?: boolean }): void {
   ctx.fillStyle = PAPER; ctx.fillRect(0, 0, W, H);
-  if (opts.zone) { ctx.fillStyle = ZONE_FILL; ctx.fillRect(ZONE.x0, 0, ZONE.x1 - ZONE.x0, ZONE.groundY); }
+  if (opts.zone) {
+    // Only the strip next to the launcher is off limits: faint dashed edge line, no grey fill.
+    ctx.setLineDash([3, 6]); ctx.strokeStyle = "#b8b8b0"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(ZONE.x0, 0); ctx.lineTo(ZONE.x0, ZONE.groundY); ctx.stroke(); ctx.setLineDash([]);
+  }
+  // Launcher marker: where shots start in every panel.
+  ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(100, 330, 4, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, ZONE.groundY); ctx.lineTo(W, ZONE.groundY); ctx.stroke();
   ctx.lineWidth = 1;
   for (let x = -20; x < W + 20; x += 14) { ctx.beginPath(); ctx.moveTo(x, ZONE.groundY); ctx.lineTo(x + 10, ZONE.groundY + 12); ctx.stroke(); }

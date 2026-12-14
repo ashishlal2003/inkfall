@@ -16,12 +16,12 @@
       <button class="btn" id="undo">Undo</button>
       <button class="btn" id="clear">Clear</button>
       <div class="seg" id="roundSeg">
-        <button data-r="0" aria-pressed="true">Pencil</button><button data-r="1" aria-pressed="false">Ink</button><button data-r="2" aria-pressed="false">Stone</button>
+        <button data-r="0" aria-pressed="true">Round 1</button><button data-r="1" aria-pressed="false">Round 2</button><button data-r="2" aria-pressed="false">Round 3</button>
       </div>
     </div>
     <div class="row"><span>Ink</span><div class="meter"><i id="inkFill"></i></div><span class="tag" id="inkTxt"></span></div>
     <canvas id="buildCv" aria-label="Tower drawing area"></canvas>
-    <div class="row"><button class="btn primary" id="ready">Ready</button><span class="msg" id="bmsg" role="status">Draw a base, then build up. Dashed line = minimum crown height.</span></div>
+    <div class="row"><button class="btn primary" id="ready">Ready</button><span class="msg" id="bmsg" role="status">Draw a base, then build up. Your crown must end above the red dashed line.</span></div>
   </section>
 
   <section id="screen-battle" hidden>

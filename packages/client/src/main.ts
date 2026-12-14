@@ -47,8 +47,8 @@ async function main() {
     battle?.stop(); battle = null;
     $("screen-battle").hidden = true;
     $("screen-build").hidden = false;
-    build.unlock();
-    build.msg("Adjust your tower and press Ready.");
+    build.reset();
+    build.msg("New round. Draw a tower, place the crown, press Ready.");
   });
 }
 main();

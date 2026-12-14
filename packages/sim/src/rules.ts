@@ -2,13 +2,17 @@ import type { Pt } from "./strokes";
 import type { Layout } from "./types";
 
 /** Build zone, in build-screen pixels. Ground is at y = 360 (see world.ts). */
-export const ZONE = { x0: 170, x1: 470, groundY: 360 } as const;
+export const ZONE = { x0: 130, x1: 620, groundY: 360 } as const;
 /** A crown must start above this line, and a crown below it for 2 s loses the round. */
 export const MIN_CROWN_Y = 190;
 export const MIN_CROWN_TICKS = 2 * 60;
-export const SETTLE_TICKS = 60;
+/** Towers and crowns settle for 3 s (180 ticks) before the round starts, so a dropped crown has time to land. */
+export const SETTLE_TICKS = 180;
+export const CROWN_RADIUS_PX = 12;
+/** A tap or tiny stroke still costs this much ink, so you cannot make free dots. */
+export const MIN_STROKE_INK = 6;
+export const SETTLE_MAX_SPEED = 0.2; // m/s
 export const ATTACK_TICKS = 45 * 60;
-export const SUPPORT_RADIUS_PX = 28;
 
 export interface RoundConfig {
   mat: "Pencil" | "Ink" | "Stone";
@@ -22,19 +26,15 @@ export const ROUNDS: readonly RoundConfig[] = [
   { mat: "Stone", ink: 1900, ammo: 6, shot: "Bomb" },
 ];
 
-/** Total length of all strokes, in pixels. */
+/** Total ink in pixels. Each stroke costs its length, but never less than MIN_STROKE_INK. */
 export function inkUsed(strokes: readonly (readonly Pt[])[]): number {
   let t = 0;
-  for (const s of strokes) for (let i = 1; i < s.length; i++) t += Math.hypot(s[i]![0] - s[i - 1]![0], s[i]![1] - s[i - 1]![1]);
-  return t;
-}
-
-/** True if some ink point lies below the crown and within SUPPORT_RADIUS_PX of it. */
-export function crownSupported(strokes: readonly (readonly Pt[])[], x: number, y: number): boolean {
-  for (const s of strokes) for (const p of s) {
-    if (p[1] > y && Math.hypot(p[0] - x, p[1] - y) < SUPPORT_RADIUS_PX) return true;
+  for (const s of strokes) {
+    let len = 0;
+    for (let i = 1; i < s.length; i++) len += Math.hypot(s[i]![0] - s[i - 1]![0], s[i]![1] - s[i - 1]![1]);
+    t += Math.max(len, MIN_STROKE_INK);
   }
-  return false;
+  return t;
 }
 
 export type Check = { ok: true } | { ok: false; reason: string };
@@ -50,8 +50,8 @@ export function validateLayout(layout: Layout, round: number): Check {
   }
   if (inkUsed(layout.strokes) > cfg.ink + 1e-6) return { ok: false, reason: "Too much ink." };
   const { x, y } = layout.crown;
-  if (x < ZONE.x0 || x > ZONE.x1) return { ok: false, reason: "Crown must be inside the build zone." };
-  if (y >= MIN_CROWN_Y) return { ok: false, reason: "Crown is too low. Put it above the dashed line." };
-  if (!crownSupported(layout.strokes, x, y)) return { ok: false, reason: "Nothing under the crown. Put it right above your ink." };
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return { ok: false, reason: "Bad crown data." };
+  if (x < ZONE.x0 || x > ZONE.x1) return { ok: false, reason: "Crown must be inside the build area." };
+  if (y > ZONE.groundY - CROWN_RADIUS_PX) return { ok: false, reason: "Crown is under the ground." };
   return { ok: true };
 }
