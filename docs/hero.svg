@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 380" width="880" height="380" role="img" aria-label="Inkfall: a shot knocks the crown off a hand-drawn tower">
+  <style>
+    .hand{font-family:"Patrick Hand","Chalkboard SE","Comic Sans MS","Segoe Print",cursive}
+    .body{font-family:"Work Sans",system-ui,-apple-system,"Segoe UI",sans-serif}
+    .t-bot,.t-mid,.t-crown{transform-box:fill-box;animation-duration:5s;animation-iteration-count:infinite;animation-timing-function:cubic-bezier(.5,0,.9,.6)}
+    .t-bot{transform-origin:50% 100%;animation-name:fall-bot}
+    .t-mid{transform-origin:50% 100%;animation-name:fall-mid}
+    .t-crown{transform-origin:50% 50%;animation-name:fall-crown}
+    @keyframes fall-crown{0%,50%{transform:none;opacity:1}58%{transform:translate(34px,-26px) rotate(120deg)}72%{transform:translate(76px,150px) rotate(380deg);opacity:1}78%{transform:translate(82px,152px) rotate(430deg)}90%{transform:translate(82px,152px) rotate(430deg);opacity:1}94%{opacity:0;transform:translate(82px,152px) rotate(430deg)}94.1%{transform:none}97%,100%{opacity:1;transform:none}}
+    @keyframes fall-mid{0%,50%{transform:none;opacity:1}60%{transform:translate(8px,-4px) rotate(8deg)}74%{transform:translate(52px,64px) rotate(62deg)}80%{transform:translate(58px,70px) rotate(70deg)}90%{transform:translate(58px,70px) rotate(70deg);opacity:1}94%{opacity:0;transform:translate(58px,70px) rotate(70deg)}94.1%{transform:none}97%,100%{opacity:1;transform:none}}
+    @keyframes fall-bot{0%,50%{transform:none}53%{transform:rotate(1.6deg)}57%{transform:rotate(-1.2deg)}62%{transform:rotate(.6deg)}68%,100%{transform:none}}
+  </style>
+  <defs><pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#d8d8d0"/></pattern></defs>
+  <rect width="880" height="380" rx="22" fill="#fafaf7"/>
+  <rect width="880" height="380" rx="22" fill="url(#dots)"/>
+
+  <!-- wordmark and pitch -->
+  <circle cx="58" cy="56" r="22" fill="#dc3f27" stroke="#15151b" stroke-width="4"/>
+  <path d="M46 62 L46 51 L52 57 L58 47 L64 57 L70 51 L70 62 Z" fill="#fff"/>
+  <text x="92" y="66" class="hand" font-size="38" fill="#15151b" textLength="104" lengthAdjust="spacingAndGlyphs">Inkfall</text>
+  <text x="40" y="132" class="hand" font-size="50" fill="#15151b" textLength="270" lengthAdjust="spacingAndGlyphs">Draw a tower.</text>
+  <text x="40" y="184" class="hand" font-size="50" fill="#15151b" textLength="200" lengthAdjust="spacingAndGlyphs">Crown it.</text>
+  <rect x="40" y="226" width="372" height="9" fill="#dc3f27" opacity=".22"/>
+  <text x="40" y="234" class="hand" font-size="50" fill="#dc3f27" textLength="372" lengthAdjust="spacingAndGlyphs">Knock theirs down.</text>
+  <text x="40" y="278" class="body" font-size="16" fill="#55555f" textLength="360" lengthAdjust="spacingAndGlyphs">A free 2D browser game. Two players, black ink,</text>
+  <text x="40" y="300" class="body" font-size="16" fill="#55555f" textLength="352" lengthAdjust="spacingAndGlyphs">one crown each. The first crown to fall loses.</text>
+  <rect x="40" y="322" width="150" height="34" rx="17" fill="#fff" stroke="#15151b" stroke-width="2"/>
+  <text x="115" y="344" text-anchor="middle" class="body" font-size="14" font-weight="600" fill="#15151b" textLength="118" lengthAdjust="spacingAndGlyphs">Best of 3 rounds</text>
+  <rect x="202" y="322" width="190" height="34" rx="17" fill="#fff" stroke="#15151b" stroke-width="2"/>
+  <text x="297" y="344" text-anchor="middle" class="body" font-size="14" font-weight="600" fill="#15151b" textLength="150" lengthAdjust="spacingAndGlyphs">Deterministic physics</text>
+
+  <!-- scene card -->
+  <g transform="translate(446 34)">
+    <rect x="8" y="8" width="410" height="312" rx="20" fill="#15151b"/>
+    <rect width="410" height="312" rx="20" fill="#fff" stroke="#15151b" stroke-width="3"/>
+    <g transform="translate(-5 6) scale(.99)">
+      <g stroke="#15151b" stroke-linecap="round">
+        <path d="M14 265 L406 265" stroke-width="3" fill="none"/>
+        <path d="M20 268 l9 12 M44 268 l9 12 M68 268 l9 12 M92 268 l9 12 M116 268 l9 12 M140 268 l9 12 M164 268 l9 12 M188 268 l9 12 M212 268 l9 12 M236 268 l9 12 M260 268 l9 12 M284 268 l9 12 M308 268 l9 12 M332 268 l9 12 M356 268 l9 12 M380 268 l9 12" stroke-width="1.5" fill="none"/>
+      </g>
+      <path d="M 24 250 Q 160 10 300 118" fill="none" stroke="#55555f" stroke-width="3" stroke-linecap="round" stroke-dasharray="1 11"/>
+      <g transform="translate(10 0)" fill="none" stroke="#15151b" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+        <g class="t-bot">
+          <path d="M200 262 L285 260 L370 262"/><path d="M225 262 L226 226 L225 190"/><path d="M345 262 L344 226 L345 190"/><path d="M205 190 L285 192 L365 190"/>
+        </g>
+        <g class="t-mid">
+          <path d="M255 190 L254 160 L255 130"/><path d="M315 190 L316 160 L315 130"/><path d="M240 130 L285 131 L330 130"/>
+        </g>
+        <g class="t-crown">
+          <circle cx="285" cy="108" r="17" fill="#dc3f27" stroke-width="4"/>
+          <path d="M274 114 L274 102 L280 108 L285 98 L290 108 L296 102 L296 114 Z" fill="#fff" stroke="none"/>
+        </g>
+      </g>
+      <circle cx="18" cy="250" r="6" fill="#15151b"/>
+      <circle r="8" fill="#15151b">
+        <animateMotion dur="5s" repeatCount="indefinite" path="M 24 250 Q 160 10 300 118" keyPoints="0;1;1" keyTimes="0;0.5;1" calcMode="linear"/>
+        <animate attributeName="opacity" values="1;1;0;0" keyTimes="0;0.5;0.52;1" dur="5s" repeatCount="indefinite"/>
+      </circle>
+    </g>
+  </g>
+</svg>
