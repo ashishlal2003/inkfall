@@ -28,12 +28,41 @@ export interface Verdict {
 }
 
 /**
- * Replays one round from the drawings and the shots and decides it. Pure and deterministic: the same input always gives
- * the same verdict, on the server and on any client. The rules are the same ones the browser applies live:
- *   1. a crown that fell ends the round (both on the same tick: draw), checked after every tick;
+ * The round-ending rules, one tick at a time. The server's replay and the browser's live game both feed this the same
+ * information after every tick, so they cannot disagree about when or how a round ends:
+ *   1. a crown that fell ends the round (both on the same tick: draw);
  *   2. if both players have used all their shots and everything has been still for 1 s: tie;
  *   3. at the end of the attack the higher crown wins (equal heights: draw).
- * `untilTick` lets the server ask "is it over by tick N?". If the round is still going at that point, returns null.
+ */
+export class RoundJudge {
+  private quiet = 0;
+  constructor(private ammo: number) {}
+
+  /**
+   * Call after BOTH towers have stepped. `tick` = ticks completed (1 after the first step). `used[i]` = how many of seat i's
+   * shots have taken effect so far. towers[i] is seat i's tower. Returns the verdict once the round is decided.
+   */
+  afterTick(tick: number, towers: readonly [Sim, Sim], used: readonly [number, number]): Verdict | null {
+    const f0 = towers[0].crownFellAtTick !== null, f1 = towers[1].crownFellAtTick !== null;
+    if (f0 || f1) {
+      const fell = [towers[0].crownFellReason, towers[1].crownFellReason] as const;
+      return { winner: f0 && f1 ? "draw" : f0 ? 1 : 0, kind: "fall", fell, endTick: tick };
+    }
+    const stalemate = used[0] >= this.ammo && used[1] >= this.ammo && towers[0].isQuiet() && towers[1].isQuiet();
+    this.quiet = stalemate ? this.quiet + 1 : 0;
+    if (this.quiet >= QUIET_TICKS_FOR_TIE) return { winner: "tie", kind: "stalemate", fell: [null, null], endTick: tick };
+    if (tick >= ATTACK_TICKS) {
+      const h0 = towers[0].crownHeightPx(), h1 = towers[1].crownHeightPx();
+      return { winner: h0 === h1 ? "draw" : h0 > h1 ? 0 : 1, kind: "timeout", fell: [null, null], endTick: tick };
+    }
+    return null;
+  }
+}
+
+/**
+ * Replays one round from the drawings and the shots and decides it. Pure and deterministic: the same input always gives
+ * the same verdict, on the server and on any client. `untilTick` lets the server ask "is it over by tick N?";
+ * if the round is still going at that point, returns null.
  */
 export function refereeRound(input: RoundInput, untilTick: number = ATTACK_TICKS): Verdict | null {
   const towers = [new Sim(input.layouts[0], input.zones), new Sim(input.layouts[1], input.zones)] as const;
@@ -43,7 +72,7 @@ export function refereeRound(input: RoundInput, untilTick: number = ATTACK_TICKS
     // Seat i's tower is hit by the shots seat 1-i fired, in tick order.
     const incoming = [1, 0].map((from) => [...input.shots[from]!].sort((a, b) => a.tick - b.tick));
     const next = [0, 0];
-    let quiet = 0;
+    const judge = new RoundJudge(input.ammo);
     const last = Math.min(untilTick, ATTACK_TICKS);
     for (let t = 0; t < last; t++) {
       for (const i of [0, 1] as const) {
@@ -52,20 +81,9 @@ export function refereeRound(input: RoundInput, untilTick: number = ATTACK_TICKS
       }
       towers[0].step();
       towers[1].step();
-      const tick = t + 1; // ticks completed, as the browser counts them
-      const f0 = towers[0].crownFellAtTick !== null, f1 = towers[1].crownFellAtTick !== null;
-      if (f0 || f1) {
-        const fell = [towers[0].crownFellReason, towers[1].crownFellReason] as const;
-        return { winner: f0 && f1 ? "draw" : f0 ? 1 : 0, kind: "fall", fell, endTick: tick };
-      }
       const used = (i: 0 | 1) => input.shots[i]!.filter((s) => s.tick <= t).length;
-      const stalemate = used(0) >= input.ammo && used(1) >= input.ammo && towers[0].isQuiet() && towers[1].isQuiet();
-      quiet = stalemate ? quiet + 1 : 0;
-      if (quiet >= QUIET_TICKS_FOR_TIE) return { winner: "tie", kind: "stalemate", fell: [null, null], endTick: tick };
-      if (tick >= ATTACK_TICKS) {
-        const h0 = towers[0].crownHeightPx(), h1 = towers[1].crownHeightPx();
-        return { winner: h0 === h1 ? "draw" : h0 > h1 ? 0 : 1, kind: "timeout", fell: [null, null], endTick: tick };
-      }
+      const v = judge.afterTick(t + 1, towers, [used(0), used(1)]);
+      if (v) return v;
     }
     return null;
   } finally {

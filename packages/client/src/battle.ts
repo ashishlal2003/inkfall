@@ -1,17 +1,40 @@
-import { ATTACK_TICKS, COOLDOWN_TICKS, GRAVITY, LAUNCH_X_PX, LAUNCH_Y_PX, ROUNDS, SETTLE_TICKS, SPEED_PER_POWER, Sim, TICK_RATE, type Layout, type BankTower, type Shot, type Zone } from "@inkfall/sim";
-import { AI_BADGE } from "./players";
+import { ATTACK_TICKS, COOLDOWN_TICKS, GRAVITY, LAUNCH_X_PX, LAUNCH_Y_PX, ROUNDS, RoundJudge, SETTLE_TICKS, SPEED_PER_POWER, Sim, TICK_RATE, type Layout, type Shot, type Verdict, type Zone } from "@inkfall/sim";
 import { drawBackdrop, drawCrown, drawShots, drawStrokes, fitCanvas, toWorld } from "./draw";
 
-/** win/lose: a crown fell. draw: both fell together (replay the round). tie: both sides ran out of shots, nobody scores. */
-export type Outcome = "win" | "lose" | "draw" | "tie";
-const QUIET_TICKS_FOR_TIE = 60; // 1 s of stillness
 const MAX_PULL_PX = 120;
+const MAX_STEPS_PER_FRAME = 30; // when following the server's clock, catch up in bursts but never freeze the page
 
-/** A scripted opponent: fires at your tower on a fixed schedule so incoming shots exist. Replaced by a real player in P3. */
-function botShot(k: number): Shot {
-  const angles = [8, 12, 10, 15, 6];
-  const powers = [70, 85, 95, 80, 90];
-  return { tick: 150 + k * 270, angle: angles[k % 5]!, power: powers[k % 5]! };
+/** Solo: a scripted opponent fires at your tower on a fixed schedule. Online: the opponent's real shots arrive from the server. */
+export interface IncomingShots {
+  /** Shots that take effect on my tower at this attack tick (or earlier, if they arrived late). */
+  due(tick: number): Shot[];
+}
+
+export class BotShots implements IncomingShots {
+  private k = 0;
+  constructor(private ammo: number) {}
+  private shot(k: number): Shot {
+    const angles = [8, 12, 10, 15, 6];
+    const powers = [70, 85, 95, 80, 90];
+    return { tick: 150 + k * 270, angle: angles[k % 5]!, power: powers[k % 5]! };
+  }
+  due(tick: number): Shot[] {
+    const s = this.shot(this.k);
+    if (this.k < this.ammo && tick === s.tick) { this.k++; return [s]; }
+    return [];
+  }
+}
+
+/** The opponent's shots as they arrive over the network. A shot that arrives after its tick is applied at the next tick instead. */
+export class NetShots implements IncomingShots {
+  private queue: Shot[] = [];
+  lateCount = 0;
+  push(s: Shot, currentTick: number) { if (s.tick < currentTick) this.lateCount++; this.queue.push(s); }
+  due(tick: number): Shot[] {
+    const out = this.queue.filter((s) => s.tick <= tick).sort((a, b) => a.tick - b.tick);
+    if (out.length) this.queue = this.queue.filter((s) => s.tick > tick);
+    return out;
+  }
 }
 
 export interface BattleUi {
@@ -20,54 +43,96 @@ export interface BattleUi {
   countdown: HTMLElement; oppLabel: HTMLElement;
 }
 
+export interface BattleOptions {
+  ui: BattleUi;
+  myLayout: Layout;
+  opponentLayout: Layout;
+  /** HTML for the label above the opponent's panel (name and flag, or the AI badge). */
+  opponentLabel: string;
+  round: number;
+  zones: readonly Zone[];
+  incoming: IncomingShots;
+  /** Ticks between releasing a shot and it taking effect: 0 in solo, INPUT_DELAY_TICKS online. */
+  shotDelay: number;
+  /** Called when I fire (online: send it to the server). `shot.tick` is the tick it takes effect. */
+  onFire?: (shot: Shot) => void;
+  /** Called once when the local judge decides the round. Solo ends the round here; online sends a claim and waits for the server. */
+  onVerdict: (v: Verdict) => void;
+  /** Online: follow the server's clock. The 3-2-1 starts at `revealStartsAt` (server time). Without it, a local clock is used. */
+  clock?: { revealStartsAt: number; now: () => number };
+  /** Resume: shots already fired in this round, to be replayed while catching up. `mine` land on the opponent's tower. */
+  history?: { mine: Shot[]; theirs: Shot[] };
+}
+
+/**
+ * One round of shooting, solo or online. The rules of when a round ends live in RoundJudge, shared with the server, so this class
+ * only runs the two towers, takes input, and draws.
+ */
 export class Battle {
   private me: Sim; private target: Sim;
-  private tick = 0; private acc = 0; private last = 0; private raf = 0;
-  /** "reveal" = the 3-2-1 where both towers and crowns fall into place on screen; then the attack. */
+  /** Ticks since the 3-2-1 began (0 to 179 is the settle, attack ticks follow). */
+  private global = 0;
+  private tick = 0; // attack ticks completed
+  private acc = 0; private last = 0; private raf = 0;
   private phase: "reveal" | "attack" = "reveal";
-  private revealTick = 0;
-  private ammoLeft: number; private cooldown = 0;
-  private pending: Shot | null = null;
-  private botK = 0;
-  private quietTicks = 0;
+  private ammoLeft: number;
+  private lastShotTick = -Infinity;
+  private mineQueue: Shot[] = [];
+  private mineUsed = 0; private theirsUsed = 0;
+  private judge: RoundJudge;
   private aim: { from: [number, number]; to: [number, number] } | null = null;
   private done = false;
-  /** Everything the player fired. P2 stores this and the server replays it. */
   readonly shotLog: Shot[] = [];
   private onAim = (e: PointerEvent) => this.pointer(e);
+  private onCancel = () => (this.aim = null);
 
-  constructor(private ui: BattleUi, myLayout: Layout, opponent: BankTower, private round: number, private zones: readonly Zone[], private onDone: (o: Outcome, reason: string) => void) {
-    this.me = new Sim(myLayout, zones);
-    this.target = new Sim(opponent.layout, zones);
-    ui.oppLabel.innerHTML = `${AI_BADGE} ${opponent.name}`;
+  constructor(private o: BattleOptions) {
+    const { ui } = o;
+    this.me = new Sim(o.myLayout, o.zones);
+    this.target = new Sim(o.opponentLayout, o.zones);
+    this.judge = new RoundJudge(ROUNDS[o.round]!.ammo);
+    this.ammoLeft = ROUNDS[o.round]!.ammo;
+    ui.oppLabel.innerHTML = o.opponentLabel;
     ui.countdown.hidden = false;
-    this.ammoLeft = ROUNDS[round]!.ammo;
+    ui.countdown.textContent = "3";
+    ui.round.textContent = `Round ${o.round + 1}`;
+    this.say("Watch the towers settle…");
     const c = ui.targetCv;
     c.addEventListener("pointerdown", this.onAim);
     c.addEventListener("pointermove", this.onAim);
     c.addEventListener("pointerup", this.onAim);
-    c.addEventListener("pointercancel", () => (this.aim = null));
-    this.ui.round.textContent = `Round ${round + 1}`;
-    this.say("Watch the towers settle…");
-    this.ui.countdown.textContent = "3";
+    c.addEventListener("pointercancel", this.onCancel);
+
+    if (o.history) {
+      // Resuming: shots I already fired are queued (and count against my ammo); the opponent's go to the incoming source's owner.
+      this.mineQueue = o.history.mine.map((s) => ({ ...s }));
+      this.ammoLeft -= o.history.mine.length;
+      this.lastShotTick = o.history.mine.reduce((m, s) => Math.max(m, s.tick), -Infinity);
+    }
     this.last = performance.now();
+    if (o.clock) this.catchUp(Infinity); // jump straight to where the server's clock says we are
     this.raf = requestAnimationFrame((t) => this.frame(t));
   }
 
   stop() {
     cancelAnimationFrame(this.raf);
-    const c = this.ui.targetCv;
+    const c = this.o.ui.targetCv;
     c.removeEventListener("pointerdown", this.onAim);
     c.removeEventListener("pointermove", this.onAim);
     c.removeEventListener("pointerup", this.onAim);
+    c.removeEventListener("pointercancel", this.onCancel);
     this.me.free(); this.target.free();
   }
+
+  /** The attack tick right now, for scheduling shots. */
+  currentTick(): number { return this.tick; }
+  isDone(): boolean { return this.done; }
 
   /** Slingshot: pull back from where you touched; the shot flies the opposite way. */
   private pointer(e: PointerEvent) {
     if (this.done || this.phase !== "attack") return;
-    const p = toWorld(this.ui.targetCv, e);
-    if (e.type === "pointerdown") { this.ui.targetCv.setPointerCapture(e.pointerId); this.aim = { from: p, to: p }; return; }
+    const p = toWorld(this.o.ui.targetCv, e);
+    if (e.type === "pointerdown") { this.o.ui.targetCv.setPointerCapture(e.pointerId); this.aim = { from: p, to: p }; return; }
     if (!this.aim) return;
     this.aim.to = p;
     if (e.type === "pointerup") {
@@ -75,8 +140,14 @@ export class Battle {
       this.aim = null;
       if (!s) return;
       if (this.ammoLeft <= 0) return this.say("Out of ammo.");
-      if (this.cooldown > 0) return this.say("Reloading…");
-      this.pending = { tick: this.tick, angle: s.angle, power: s.power };
+      const effective = this.tick + this.o.shotDelay;
+      if (effective - this.lastShotTick < COOLDOWN_TICKS) return this.say("Reloading…");
+      const shot: Shot = { tick: effective, angle: s.angle, power: s.power };
+      this.mineQueue.push(shot);
+      this.shotLog.push(shot);
+      this.lastShotTick = effective;
+      this.ammoLeft--;
+      this.o.onFire?.(shot);
     }
   }
 
@@ -92,90 +163,78 @@ export class Battle {
     return { angle, power };
   }
 
-  private say(t: string) { this.ui.msg.textContent = t; }
+  say(t: string) { this.o.ui.msg.textContent = t; }
+
+  /** Step until the server's clock is reached (online only). */
+  private catchUp(limit: number) {
+    const clock = this.o.clock!;
+    const target = Math.floor(((clock.now() - clock.revealStartsAt) * TICK_RATE) / 1000);
+    let n = 0;
+    while (this.global < target && !this.done && n++ < limit) this.stepOnce();
+  }
 
   private frame(now: number) {
     const dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
     if (!this.done) {
-      this.acc += dt;
-      while (this.acc >= 1 / TICK_RATE && !this.done) { this.acc -= 1 / TICK_RATE; this.stepOnce(); }
+      if (this.o.clock) this.catchUp(MAX_STEPS_PER_FRAME);
+      else {
+        this.acc += dt;
+        while (this.acc >= 1 / TICK_RATE && !this.done) { this.acc -= 1 / TICK_RATE; this.stepOnce(); }
+      }
     }
     this.render();
-    this.raf = requestAnimationFrame((t) => this.frame(t));
+    if (!this.done || this.o.clock) this.raf = requestAnimationFrame((t) => this.frame(t));
   }
 
-  /** 3-2-1: step both worlds with no shots so players watch the crowns drop and settle. Then the attack starts at tick 0. */
+  /** 3-2-1: both towers step with no shots so players watch the crowns drop and settle. Then the attack starts at tick 0. */
   private stepReveal() {
     this.me.step(); this.target.step();
-    this.revealTick++;
-    this.ui.countdown.textContent = String(Math.max(1, Math.ceil((SETTLE_TICKS - this.revealTick) / TICK_RATE)));
-    if (this.revealTick >= SETTLE_TICKS) {
+    this.global++;
+    this.o.ui.countdown.textContent = String(Math.max(1, Math.ceil((SETTLE_TICKS - this.global) / TICK_RATE)));
+    if (this.global >= SETTLE_TICKS) {
       this.me.beginAttack(); this.target.beginAttack();
       this.phase = "attack";
-      this.ui.countdown.textContent = "FIRE!";
+      this.o.ui.countdown.textContent = "FIRE!";
       this.say("Drag back on the opponent, release to shoot.");
-      setTimeout(() => { this.ui.countdown.hidden = true; }, 900);
+      setTimeout(() => { this.o.ui.countdown.hidden = true; }, 900);
     }
   }
 
   private stepOnce() {
     if (this.phase === "reveal") return this.stepReveal();
-    if (this.pending) {
-      const s = this.pending; this.pending = null;
-      this.target.addShot(s.angle, s.power);
-      this.shotLog.push({ ...s, tick: this.tick });
-      this.ammoLeft--; this.cooldown = COOLDOWN_TICKS;
+    const t = this.tick;
+    // Shots I fired land on the opponent's tower; the opponent's land on mine. Both take effect at the start of their tick.
+    const mine = this.mineQueue.filter((s) => s.tick <= t);
+    if (mine.length) {
+      this.mineQueue = this.mineQueue.filter((s) => s.tick > t);
+      for (const s of mine) { this.target.addShot(s.angle, s.power); this.mineUsed++; }
     }
-    const bot = botShot(this.botK);
-    if (this.botK < ROUNDS[this.round]!.ammo && this.tick === bot.tick) {
-      this.me.addShot(bot.angle, bot.power); this.botK++;
-      this.ui.mePanel.querySelector(".warn")?.classList.add("on");
-      setTimeout(() => this.ui.mePanel.querySelector(".warn")?.classList.remove("on"), 400);
+    for (const s of this.o.incoming.due(t)) {
+      this.me.addShot(s.angle, s.power); this.theirsUsed++;
+      this.o.ui.mePanel.querySelector(".warn")?.classList.add("on");
+      setTimeout(() => this.o.ui.mePanel.querySelector(".warn")?.classList.remove("on"), 400);
     }
-    if (this.cooldown > 0) this.cooldown--;
     this.me.step(); this.target.step();
-    this.tick++;
-
-    const mf = this.me.crownFellAtTick, tf = this.target.crownFellAtTick;
-    const stalemate = this.outOfShots() && this.me.isQuiet() && this.target.isQuiet();
-    if (!stalemate) this.quietTicks = 0;
-    const why = (who: string, r: "ground" | "low" | "zone" | null) => (r === "ground" ? `${who} crown hit the ground.` : r === "zone" ? `${who} crown stayed in a red zone for 2 seconds.` : `${who} crown stayed below the red line for 2 seconds.`);
-    if (mf !== null || tf !== null) {
-      if (mf !== null && tf !== null) this.finish("draw", `${why("Your", this.me.crownFellReason)} ${why("Their", this.target.crownFellReason)}`);
-      else if (tf !== null) this.finish("win", why("Their", this.target.crownFellReason));
-      else this.finish("lose", why("Your", this.me.crownFellReason));
-    } else if (stalemate) {
-      // Nobody can shoot any more and nothing is moving: waiting would change nothing, so call it a tie.
-      if (++this.quietTicks >= QUIET_TICKS_FOR_TIE) this.finish("tie", "Both sides are out of shots and nothing is moving.");
-    } else if (this.tick >= ATTACK_TICKS) {
-      const a = this.me.crownHeightPx(), b = this.target.crownHeightPx();
-      this.finish(a === b ? "draw" : a > b ? "win" : "lose", "Time ran out: the higher crown wins.");
-    }
-  }
-
-  private outOfShots(): boolean {
-    return this.ammoLeft <= 0 && this.botK >= ROUNDS[this.round]!.ammo;
-  }
-
-  private finish(o: Outcome, reason: string) {
-    this.done = true;
-    this.onDone(o, reason);
+    this.tick++; this.global++;
+    // The judge's seats: 0 = me, 1 = the opponent. Each seat's "used" counts that player's shots that have taken effect.
+    const v = this.judge.afterTick(this.tick, [this.me, this.target], [this.mineUsed, this.theirsUsed]);
+    if (v) { this.done = true; this.o.onVerdict(v); }
   }
 
   private render() {
-    this.drawPanel(this.ui.targetCv, this.target, true);
-    this.drawPanel(this.ui.meCv, this.me, false);
+    this.drawPanel(this.o.ui.targetCv, this.target, true);
+    this.drawPanel(this.o.ui.meCv, this.me, false);
     const left = Math.max(0, Math.ceil((ATTACK_TICKS - this.tick) / TICK_RATE));
-    this.ui.time.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
-    const n = ROUNDS[this.round]!.ammo;
-    this.ui.ammo.innerHTML = Array.from({ length: n }, (_, i) => `<i class="${i < n - this.ammoLeft ? "used" : ""}"></i>`).join("");
+    this.o.ui.time.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+    const n = ROUNDS[this.o.round]!.ammo;
+    this.o.ui.ammo.innerHTML = Array.from({ length: n }, (_, i) => `<i class="${i < n - this.ammoLeft ? "used" : ""}"></i>`).join("");
   }
 
   private drawPanel(cv: HTMLCanvasElement, sim: Sim, aimable: boolean) {
     const ctx = fitCanvas(cv);
     const snap = sim.snapshot();
-    drawBackdrop(ctx, { launcher: true, minLine: "faint", zones: this.zones });
+    drawBackdrop(ctx, { launcher: true, minLine: "faint", zones: this.o.zones });
     drawStrokes(ctx, snap.strokes);
     drawCrown(ctx, snap.crown.x, snap.crown.y, snap.crown.r);
     drawShots(ctx, snap.shots);

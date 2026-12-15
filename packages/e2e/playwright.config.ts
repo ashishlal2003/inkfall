@@ -5,12 +5,11 @@ export default defineConfig({
   timeout: 120_000,
   retries: 0,
   use: { baseURL: "http://localhost:5173" },
-  webServer: {
-    command: "npm run dev -w @inkfall/client --prefix ../..",
-    url: "http://localhost:5173",
-    reuseExistingServer: true,
-    timeout: 60_000,
-  },
+  webServer: [
+    { command: "npm run dev -w @inkfall/client --prefix ../..", url: "http://localhost:5173", reuseExistingServer: true, timeout: 60_000 },
+    // The game server, for the online tests (the page finds it at ws://localhost:8080/ws in dev).
+    { command: "npm run start -w @inkfall/server --prefix ../..", url: "http://localhost:8080/health", reuseExistingServer: true, timeout: 60_000 },
+  ],
   projects: [
     { name: "chromium", use: { ...devices["Desktop Chrome"] } },
     { name: "firefox", use: { ...devices["Desktop Firefox"] } },

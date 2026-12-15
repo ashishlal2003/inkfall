@@ -8,3 +8,4 @@ export * from "./referee";
 export * from "./rules";
 export { GRAVITY, initSim, runReplay, Sim, TICK_RATE, GROUND_Y } from "./world";
 export type { Snapshot } from "./world";
+export * from "./protocol";

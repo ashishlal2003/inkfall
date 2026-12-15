@@ -70,6 +70,14 @@ export class BuildScreen {
     return { strokes: this.strokes.map((s) => s.map((p) => [p[0], p[1]] as P)), crown: { ...crown } };
   }
 
+  /** Put a saved tower back on the canvas (rejoining a match during the build). */
+  restore(l: Layout) {
+    this.strokes = l.strokes.map((st) => st.map((p) => [p[0], p[1]] as P));
+    this.crown = { x: l.crown.x, y: l.crown.y };
+    this.cur = null;
+    this.draw();
+  }
+
   layout(): Layout | null {
     if (!this.crown) return null;
     return { strokes: this.strokes.map((s) => s.map((p) => [p[0], p[1]] as P)), crown: { ...this.crown } };

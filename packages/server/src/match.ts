@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { ATTACK_SECONDS, ATTACK_TICKS, BUILD_SECONDS, COOLDOWN_TICKS, INPUT_DELAY_TICKS, ROUNDS, SETTLE_TICKS, TICK_RATE, refereeRound, validateLayout, validateShot, verdictText, zonesForRound, type Shot, type Verdict } from "@inkfall/sim";
+import { ATTACK_SECONDS, ATTACK_TICKS, BUILD_ALLOWANCE_MS, BUILD_SECONDS, COOLDOWN_TICKS, INPUT_DELAY_TICKS, ROUNDS, SETTLE_TICKS, TICK_RATE, refereeRound, validateLayout, validateShot, verdictText, zonesForRound, type Shot, type Verdict } from "@inkfall/sim";
 import type { Layout, PlayerInfo, ResumeMsg, RoundWinner, ServerMsg, ShotRejection } from "./protocol";
 
 /** How far a shooter's clock estimate may be off before we call a shot too early (12 ticks = 200 ms). */
@@ -28,7 +28,7 @@ export interface MatchConfig {
 
 /** Real timings. The build deadline gets a little extra so a layout sent at the last second still arrives in time. */
 export const DEFAULT_MATCH_CONFIG: MatchConfig = {
-  buildMs: BUILD_SECONDS * 1000 + 2000,
+  buildMs: BUILD_SECONDS * 1000 + BUILD_ALLOWANCE_MS,
   revealMs: (SETTLE_TICKS / TICK_RATE) * 1000, // the 3-2-1 where crowns drop and settle
   attackMs: ATTACK_SECONDS * 1000,
   nextRoundMs: 3000,
@@ -193,7 +193,7 @@ export class Match {
     this.nextRoundAt = nextRoundAt;
     for (const i of [0, 1] as const) {
       const winner: RoundWinner = result === "tie" || result === "draw" ? "tie" : result === i ? "you" : "opp";
-      this.to(i, { t: "round_result", winner, reason: typeof reason === "string" ? reason : reason[i], score: this.scoreFor(i), nextRoundAt });
+      this.to(i, { t: "round_result", winner, reason: typeof reason === "string" ? reason : reason[i], score: this.scoreFor(i), nextRoundAt, replay: result === "draw" });
     }
     if (over) {
       const w = this.score[0] === this.score[1] ? "tie" : this.score[0] > this.score[1] ? 0 : 1;

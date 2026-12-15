@@ -70,6 +70,8 @@ export const WELD_OVERLAP_PX = 6;
 export const MIN_STROKE_INK = 6;
 /** Time limits. Build is hidden from the opponent; attack is simultaneous. Change here to tune pace. */
 export const BUILD_SECONDS = 20;
+/** Online: the server waits this much longer than BUILD_SECONDS, so a tower sent at the last second still arrives. Phones show only BUILD_SECONDS. */
+export const BUILD_ALLOWANCE_MS = 2000;
 export const ATTACK_SECONDS = 45;
 export const ATTACK_TICKS = ATTACK_SECONDS * 60;
 

@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="/src/style.css">
 </head>
 <body>
+<div id="netBanner" class="net-banner" role="status" hidden></div>
 <main>
   <header id="gameHeader" hidden>
     <span class="brand-sm"><svg viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="30" fill="#dc3f27" stroke="#15151b" stroke-width="5"/><path d="M22 46 L22 32 L31 40 L40 28 L49 40 L58 32 L58 46 Z" fill="#fff"/></svg><span class="logo">Inkfall</span></span>
@@ -20,7 +21,7 @@
   <div id="scoreboard" class="scoreboard" hidden>
     <div class="who"><label class="flag-pick" title="Change your country"><span id="meFlag" class="flag-slot"></span><select id="countrySel" aria-label="Your country"></select></label><b>You</b></div>
     <div class="mid"><div id="scoreNums" class="score">0 – 0</div><div id="roundLabel" class="round-label"></div></div>
-    <div class="who right"><b>Opponent</b><span class="ai-badge" title="Computer opponent">AI</span></div>
+    <div class="who right"><b id="oppName">Opponent</b><span id="oppBadge"><span class="ai-badge" title="Computer opponent">AI</span></span></div>
   </div>
 
   <section id="screen-home" class="home">
@@ -34,7 +35,12 @@
         <p class="lead">Draw a tower in ink. Balance a crown on top. Knock down theirs before they knock down yours.</p>
         <div class="home-buttons">
           <button class="btn primary huge" id="soloBtn">Play solo<small>3 rounds against drawn towers</small></button>
-          <button class="btn huge" id="multiBtn" disabled>Multiplayer<small>Coming soon</small></button>
+          <button class="btn huge" id="multiBtn">Play online<small>Find a live opponent</small></button>
+          <button class="btn huge" id="friendBtn">Challenge a friend<small>Send them a link</small></button>
+        </div>
+        <div class="you-row">
+          <label class="you-name">Playing as <input id="nameInput" maxlength="20" placeholder="Guest" autocomplete="off"></label>
+          <label class="flag-pick" title="Change your country"><span id="homeFlag" class="flag-slot"></span><select id="countrySelHome" aria-label="Your country"></select></label>
         </div>
         <p class="fine">Free · no sign-up · works on phone and desktop</p>
       </div>
@@ -84,6 +90,23 @@
       <li>Below the line or in a zone for 2 s, you lose</li>
       <li><b id="homeAttack">45</b> s to shoot</li>
     </ul>
+  </section>
+
+  <section id="screen-lobby" hidden>
+    <div class="card lobby-card">
+      <h2 id="lobbyTitle" class="build-title">Finding an opponent…</h2>
+      <p id="lobbyText" class="build-sub">Hang tight. Someone else needs to press Play online too.</p>
+      <div id="lobbyDots" class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div id="inviteBox" class="invite" hidden>
+        <div class="invite-code" id="inviteCode"></div>
+        <div class="invite-row"><input id="inviteLink" readonly aria-label="Invite link"><button class="btn" id="copyInvite">Copy link</button></div>
+        <p class="build-sub">Send this to a friend. It works once, for 10 minutes.</p>
+      </div>
+      <div class="lobby-actions">
+        <button class="btn primary" id="lobbySolo" hidden>No one here yet. Play solo instead</button>
+        <button class="btn" id="lobbyCancel">Cancel</button>
+      </div>
+    </div>
   </section>
 
   <section id="screen-build" hidden>

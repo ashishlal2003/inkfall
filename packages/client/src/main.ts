@@ -1,7 +1,13 @@
 import "flag-icons/css/flag-icons.min.css";
-import { ATTACK_SECONDS, BUILD_SECONDS, initSim, pickSoloOpponents, ROUNDS, validateLayout, zonesForRound, type BankTower, type Layout, type Zone } from "@inkfall/sim";
-import { Battle, type Outcome } from "./battle";
+import { ATTACK_SECONDS, BUILD_SECONDS, initSim, pickSoloOpponents, ROUNDS, validateLayout, verdictText, zonesForRound, type BankTower, type Layout, type Verdict, type Zone } from "@inkfall/sim";
+import { AI_BADGE } from "./players";
+import { Battle, BotShots } from "./battle";
+
+/** win/lose: a crown fell. draw: both fell together (replay the round). tie: both sides ran out of shots, nobody scores. */
+type Outcome = "win" | "lose" | "draw" | "tie";
 import { BuildScreen } from "./build";
+import { Net, saveName, savedGuestId, savedName, serverUrl } from "./net";
+import { createOnline } from "./online";
 import { COUNTRIES, countryName, flagHtml, playerCountry, setPlayerCountry } from "./players";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -11,7 +17,7 @@ const NEXT_ROUND_SECONDS = 3;
 /** Best of three. A tie or a win/loss moves to the next round; a draw (both crowns fell together) replays it. */
 const match = { round: 0, me: 0, opp: 0, opponents: [] as BankTower[], seed: 0, zones: [] as Zone[] };
 
-type Screen = "home" | "build" | "battle";
+type Screen = "home" | "lobby" | "build" | "battle";
 type MatchResult = "win" | "lose" | "draw";
 
 async function main() {
@@ -20,30 +26,44 @@ async function main() {
   let battle: Battle | null = null;
   let lastOutcome: Outcome = "draw";
   let matchOver = false;
+  let mode: "solo" | "online" = "solo";
 
   const paintFlag = () => {
     const c = playerCountry();
     $("meFlag").innerHTML = flagHtml(c);
     $("meLabel").innerHTML = `${flagHtml(c)} You`;
+    $("homeFlag").innerHTML = flagHtml(c);
     ($("countrySel") as HTMLSelectElement).value = c ?? "";
+    ($("countrySelHome") as HTMLSelectElement).value = c ?? "";
   };
-  const sel = $("countrySel") as HTMLSelectElement;
   const cur = playerCountry();
   const codes = cur && !COUNTRIES.includes(cur) ? [cur, ...COUNTRIES] : COUNTRIES;
-  sel.innerHTML = codes.map((c) => `<option value="${c}">${countryName(c)}</option>`).join("");
-  sel.addEventListener("change", () => { setPlayerCountry(sel.value); paintFlag(); });
+  for (const sel of [$("countrySel"), $("countrySelHome")] as HTMLSelectElement[]) {
+    sel.innerHTML = codes.map((c) => `<option value="${c}">${countryName(c)}</option>`).join("");
+    sel.addEventListener("change", () => { setPlayerCountry(sel.value); paintFlag(); net?.resync(); });
+  }
   paintFlag();
 
+  // Who you are online: an editable name (saved on this device) and the flag above.
+  const nameInput = $("nameInput") as HTMLInputElement;
+  nameInput.value = savedName();
+  nameInput.addEventListener("change", () => { saveName(nameInput.value.trim()); net?.resync(); });
+  const net: Net | null = serverUrl() ? new Net(serverUrl()!, () => ({ name: nameInput.value.trim(), country: playerCountry() })) : null;
+  let online: ReturnType<typeof createOnline> | null = null;
+
   const show = (s: Screen) => {
-    (["home", "build", "battle"] as Screen[]).forEach((n) => ($(`screen-${n}`).hidden = n !== s));
+    (["home", "lobby", "build", "battle"] as Screen[]).forEach((n) => ($(`screen-${n}`).hidden = n !== s));
     $("gameHeader").hidden = s === "home";
-    $("scoreboard").hidden = s === "home";
+    $("scoreboard").hidden = s === "home" || s === "lobby";
   };
 
+  const setScoreboard = (o: { me: number; opp: number; label: string }) => {
+    $("scoreNums").textContent = `${o.me} – ${o.opp}`;
+    $("roundLabel").textContent = o.label;
+  };
   const syncUi = () => {
     const r = ROUNDS[match.round]!;
-    $("scoreNums").textContent = `${match.me} – ${match.opp}`;
-    $("roundLabel").textContent = `Round ${match.round + 1} of ${ROUNDS.length} · ${r.ink} ink · ${r.ammo} shots · ${match.zones.length} red zone${match.zones.length === 1 ? "" : "s"}`;
+    setScoreboard({ me: match.me, opp: match.opp, label: `Round ${match.round + 1} of ${ROUNDS.length} · ${r.ink} ink · ${r.ammo} shots · ${match.zones.length} red zone${match.zones.length === 1 ? "" : "s"}` });
   };
 
   // Checklist on the build screen: Ready unlocks once there is a tower and a crown.
@@ -103,6 +123,7 @@ async function main() {
 
   function goHome() {
     stopBuildTimer(); stopAdvance();
+    $("netBanner").hidden = true;
     battle?.stop(); battle = null;
     $("matchModal").hidden = true;
     show("home");
@@ -110,6 +131,9 @@ async function main() {
 
   /** Solo: one random tower per difficulty tier, picked from the bank. Nothing comes from other players. */
   function startSolo() {
+    mode = "solo";
+    $("oppName").textContent = "Opponent";
+    $("oppBadge").innerHTML = AI_BADGE;
     match.round = 0; match.me = 0; match.opp = 0; matchOver = false;
     match.seed = Math.floor(Math.random() * 4294967296);
     match.opponents = pickSoloOpponents(Math.random);
@@ -117,8 +141,12 @@ async function main() {
   }
 
   $("soloBtn").addEventListener("click", startSolo);
-  $("homeBtn").addEventListener("click", goHome);
-  $("modalHome").addEventListener("click", goHome);
+  const leaveToHome = () => {
+    if (online?.active() && !confirm("Leave the match? You will forfeit it.")) return;
+    if (online?.isBusy()) online.leave(); else goHome();
+  };
+  $("homeBtn").addEventListener("click", leaveToHome);
+  $("modalHome").addEventListener("click", () => { online?.endLocal(); goHome(); });
 
   $("modeSeg").addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest("button");
@@ -137,13 +165,21 @@ async function main() {
     build.locked = true;
     show("battle");
     $("result").hidden = true;
-    battle = new Battle(
-      { targetCv: $("targetCv") as HTMLCanvasElement, meCv: $("meCv") as HTMLCanvasElement, mePanel: $("mePanel"), round: $("hudRound"), time: $("hudTime"), ammo: $("hudAmmo"), msg: $("battleMsg"), countdown: $("countdown"), oppLabel: $("oppLabel") },
-      final, match.opponents[match.round]!, match.round, match.zones, showResult,
-    );
+    const opp = match.opponents[match.round]!;
+    battle = new Battle({
+      ui: { targetCv: $("targetCv") as HTMLCanvasElement, meCv: $("meCv") as HTMLCanvasElement, mePanel: $("mePanel"), round: $("hudRound"), time: $("hudTime"), ammo: $("hudAmmo"), msg: $("battleMsg"), countdown: $("countdown"), oppLabel: $("oppLabel") },
+      myLayout: final, opponentLayout: opp.layout, opponentLabel: `${AI_BADGE} ${opp.name}`,
+      round: match.round, zones: match.zones, incoming: new BotShots(ROUNDS[match.round]!.ammo), shotDelay: 0,
+      onVerdict: (v: Verdict) => {
+        // Seat 0 is you. A draw replays the round; a tie moves on.
+        const o: Outcome = v.winner === 0 ? "win" : v.winner === 1 ? "lose" : v.winner === "tie" ? "tie" : "draw";
+        showResult(o, verdictText(v, 0));
+      },
+    });
   }
 
   $("ready").addEventListener("click", () => {
+    if (mode === "online") return; // the online controller handles Ready
     const layout = build.layout();
     if (!layout) return build.msg("Place your crown first.", "bad");
     const check = validateLayout(layout, match.round, match.zones);
@@ -170,30 +206,55 @@ async function main() {
     }
   }
 
-  function showMatchModal(result: MatchResult, reason: string) {
+  function showMatchModal(result: MatchResult, reason: string, score = { me: match.me, opp: match.opp }) {
     const modal = $("matchModal");
     modal.classList.toggle("won", result === "win");
     modal.classList.toggle("lost", result === "lose");
     modal.classList.toggle("drawn", result === "draw");
     $("modalTitle").textContent = result === "win" ? "You win!" : result === "lose" ? "You lose" : "It's a draw";
     $("modalSub").textContent = result === "win" ? "Your crown is still standing." : result === "lose" ? "Your crown fell." : "Neither side could finish it.";
-    $("modalScore").textContent = `${match.me} – ${match.opp}`;
+    $("modalScore").textContent = `${score.me} – ${score.opp}`;
     $("modalReason").textContent = reason;
     modal.hidden = false;
     $("modalBtn").focus();
   }
 
-  $("next").addEventListener("click", advance); // skip the wait
+  $("next").addEventListener("click", () => { if (mode === "solo") advance(); }); // skip the wait (solo only; online the server sets the pace)
   $("modalBtn").addEventListener("click", () => {
     $("matchModal").hidden = true;
     battle?.stop(); battle = null;
-    startSolo();
+    if (mode === "online" && online) online.playOnline(); else startSolo();
   });
 
   $("homeBuild").textContent = String(BUILD_SECONDS);
   $("homeAttack").textContent = String(ATTACK_SECONDS);
   // Respect reduced motion: stop the hero animation.
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) document.querySelectorAll(".hero-art animate, .hero-art animateMotion").forEach((n) => n.remove());
+
+  if (net) {
+    online = createOnline({
+      $, show, build, net,
+      goHome, startSolo,
+      // An online match is starting (or being resumed): drop anything solo that is still running.
+      enterOnline: () => { mode = "online"; stopBuildTimer(); stopAdvance(); battle?.stop(); battle = null; $("matchModal").hidden = true; },
+      setScoreboard,
+      showMatchModal: (o) => showMatchModal(o.result, o.reason, { me: o.me, opp: o.opp }),
+    });
+    // Any online action switches the page into online mode: Ready, the timer and the result strip belong to the server then.
+    for (const id of ["multiBtn", "friendBtn"]) $(id).addEventListener("click", () => { mode = "online"; });
+    // Refresh or reopen the page in the middle of a match: if this device has played online before, connect right away so the
+    // server can put you back in it. A first-time visitor connects only when they press an online button.
+    if (savedGuestId()) net.connect();
+    const room = new URLSearchParams(location.search).get("room")?.toUpperCase();
+    if (room && /^[A-Z0-9]{6}$/.test(room)) { history.replaceState(null, "", location.pathname); mode = "online"; online.join(room); }
+  } else {
+    // Deployed without a server: switch online play off honestly instead of letting it fail.
+    for (const id of ["multiBtn", "friendBtn"]) {
+      const b = $(id) as HTMLButtonElement;
+      b.disabled = true;
+      b.querySelector("small")!.textContent = "Server offline";
+    }
+  }
   show("home");
 }
 main();

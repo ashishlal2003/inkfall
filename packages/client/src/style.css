@@ -144,3 +144,24 @@ header{display:flex;align-items:center;justify-content:space-between;gap:10px;ma
 .flag-pick{position:relative;display:inline-flex;cursor:pointer;border-radius:6px}
 .flag-pick:hover,.flag-pick:focus-within{outline:2px dashed var(--ink);outline-offset:3px}
 .flag-pick select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px}
+
+/* ---------- Online: home row, lobby, banner ---------- */
+.home-buttons{display:flex;gap:14px;flex-wrap:wrap}
+.you-row{display:flex;align-items:center;gap:12px;margin-top:16px;flex-wrap:wrap;color:var(--ink2);font-size:.92rem}
+.you-name{display:flex;align-items:center;gap:8px}
+.you-name input{font:inherit;color:var(--ink);padding:6px 10px;border:2px solid var(--ink);border-radius:10px;background:var(--panel);width:11em}
+.you-name input:focus{outline:3px solid rgba(220,63,39,.35)}
+.lobby-card{background:var(--panel);border:3px solid var(--ink);border-radius:22px;box-shadow:8px 8px 0 var(--ink);padding:26px 20px;margin:40px auto;width:calc(100% - 8px);max-width:560px;text-align:center}
+.dots{display:flex;justify-content:center;gap:10px;margin:22px 0}
+.dots i{width:14px;height:14px;border-radius:50%;background:var(--ink);animation:bob 1s ease-in-out infinite}
+.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
+@keyframes bob{0%,100%{transform:translateY(0);opacity:.4}50%{transform:translateY(-8px);opacity:1}}
+@media (prefers-reduced-motion:reduce){.dots i{animation:none}}
+.invite{margin:18px 0}
+.invite-code{font-family:"Patrick Hand","Comic Sans MS",cursive;font-size:3rem;letter-spacing:.18em;border:3px dashed var(--ink);border-radius:16px;padding:6px 12px;display:inline-block;background:var(--paper)}
+.invite-row{display:flex;gap:8px;margin-top:14px}
+.invite-row input{flex:1;min-width:0;font:inherit;padding:8px 10px;border:2px solid var(--ink);border-radius:10px;background:var(--paper)}
+.lobby-actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:18px}
+.net-banner{position:fixed;top:0;left:0;right:0;z-index:50;background:var(--accent);color:#fff;text-align:center;padding:8px 12px;font-weight:600}
+.net-banner.warn{background:var(--ink)}
+#next:disabled{opacity:1;cursor:default;box-shadow:none}
