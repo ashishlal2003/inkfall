@@ -109,6 +109,10 @@ export async function buildServer(opts: ServerOptions = {}): Promise<InkfallServ
         c.guestId = g.guestId;
         connByGuest.set(g.guestId, c);
         send(ws, { t: "welcome", guestId: g.guestId, name: g.name, country: g.country, serverTime: Date.now() });
+        // Coming back into a match that is still running: catch the phone up.
+        const running = matchOf.get(g.guestId);
+        const seat = running?.seatOf(g.guestId);
+        if (running && seat !== null && seat !== undefined) running.reconnected(seat);
         return;
       }
       if (c.guestId === null) { send(ws, { t: "error", code: "hello_first", message: "Say hello first." }); return; }

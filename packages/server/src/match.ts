@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { ATTACK_SECONDS, ATTACK_TICKS, BUILD_SECONDS, COOLDOWN_TICKS, INPUT_DELAY_TICKS, ROUNDS, SETTLE_TICKS, TICK_RATE, refereeRound, validateLayout, validateShot, verdictText, zonesForRound, type Shot, type Verdict } from "@inkfall/sim";
-import type { Layout, PlayerInfo, RoundWinner, ServerMsg, ShotRejection } from "./protocol";
+import type { Layout, PlayerInfo, ResumeMsg, RoundWinner, ServerMsg, ShotRejection } from "./protocol";
 
 /** How far a shooter's clock estimate may be off before we call a shot too early (12 ticks = 200 ms). */
 export const CLOCK_SLOP_TICKS = 12;
@@ -53,6 +53,8 @@ export class Match {
   readonly score: [number, number] = [0, 0];
   private layouts: (Layout | null)[] = [null, null];
   private attackStartAt = 0;
+  private buildDeadline = 0;
+  private nextRoundAt: number | null = null;
   private claims: [number, number] = [0, 0];
   private lastClaimAt: [number, number] = [-Infinity, -Infinity];
   /** Every accepted shot this round, per shooter. Seat i's shots land on seat 1-i's tower. The referee (P3d) replays these. */
@@ -85,6 +87,8 @@ export class Match {
     this.lastClaimAt = [-Infinity, -Infinity];
     const cfg = ROUNDS[this.round]!;
     const deadline = this.now() + this.cfg.buildMs;
+    this.buildDeadline = deadline;
+    this.nextRoundAt = null;
     for (const i of [0, 1] as const) this.to(i, { t: "round_start", round: this.round, ink: cfg.ink, ammo: cfg.ammo, buildDeadline: deadline });
     this.set(this.cfg.buildMs, () => this.onBuildDeadline());
   }
@@ -186,6 +190,7 @@ export class Match {
     const lastRound = this.round >= ROUNDS.length - 1;
     const over = this.score[0] >= WINS_NEEDED || this.score[1] >= WINS_NEEDED || (lastRound && result !== "draw");
     const nextRoundAt = over ? null : this.now() + this.cfg.nextRoundMs;
+    this.nextRoundAt = nextRoundAt;
     for (const i of [0, 1] as const) {
       const winner: RoundWinner = result === "tie" || result === "draw" ? "tie" : result === i ? "you" : "opp";
       this.to(i, { t: "round_result", winner, reason: typeof reason === "string" ? reason : reason[i], score: this.scoreFor(i), nextRoundAt });
@@ -211,6 +216,47 @@ export class Match {
   forfeit(i: 0 | 1, reason: string): void {
     if (this.phase === "over") return;
     this.finish((1 - i) as 0 | 1, reason);
+  }
+
+  /** What a returning player needs to rebuild the current round (see ResumeMsg). Null if the match is over. */
+  resumeFor(i: 0 | 1): ResumeMsg | null {
+    if (this.phase === "over") return null;
+    const other = (1 - i) as 0 | 1;
+    const cfg = ROUNDS[this.round]!;
+    const revealed = this.phase === "reveal" || this.phase === "attack";
+    return {
+      t: "resume",
+      matchId: this.id,
+      opponent: { name: this.seats[other].name, country: this.seats[other].country },
+      seed: this.seed,
+      round: this.round,
+      score: this.scoreFor(i),
+      ink: cfg.ink,
+      ammo: cfg.ammo,
+      phase: this.phase,
+      buildDeadline: this.phase === "build" ? this.buildDeadline : null,
+      myLayout: this.layouts[i] ?? null,
+      opponentReady: this.layouts[other] !== null,
+      opponentLayout: revealed ? (this.layouts[other] ?? null) : null,
+      attackStartsAt: revealed ? this.attackStartAt : null,
+      // Shots only exist during the attack; before that both lists are empty.
+      shots: { mine: this.shots[i].map((s) => ({ ...s })), theirs: this.shots[other].map((s) => ({ ...s })) },
+      nextRoundAt: this.phase === "between" ? this.nextRoundAt : null,
+    };
+  }
+
+  /**
+   * The player is back (same guest id). Stops the grace countdown, tells the opponent, and sends the resume snapshot.
+   * The match clock never paused: time spent away still counts against the player (a missed build deadline loses the round).
+   */
+  reconnected(i: 0 | 1): void {
+    const wasAway = this.graceTimers[i] !== null;
+    const g = this.graceTimers[i];
+    if (g) clearTimeout(g);
+    this.graceTimers[i] = null;
+    const snap = this.resumeFor(i);
+    if (snap) this.to(i, snap);
+    if (wasAway) this.to((1 - i) as 0 | 1, { t: "opponent_status", connected: true, graceUntil: null });
   }
 
   /** The connection dropped. The seat is held for the grace period (D31), then the player forfeits. */

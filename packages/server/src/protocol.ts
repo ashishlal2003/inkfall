@@ -26,10 +26,37 @@ export type ClientMsg = z.infer<typeof ClientMsg>;
 
 export type PlayerInfo = { name: string; country: string | null };
 export type Layout = z.infer<typeof LayoutSchema>;
+export type ShotRec = { tick: number; angle: number; power: number };
+/**
+ * Sent to a player who comes back into a running match, so their phone can rebuild the round: both sims are recreated from the
+ * layouts and the stored shots are replayed up to the current tick. `mine` = shots I fired (they hit the opponent's tower),
+ * `theirs` = shots the opponent fired at my tower.
+ */
+export interface ResumeMsg {
+  t: "resume";
+  matchId: string;
+  opponent: PlayerInfo;
+  seed: number;
+  round: number;
+  score: { you: number; opp: number };
+  ink: number;
+  ammo: number;
+  phase: "build" | "reveal" | "attack" | "between";
+  buildDeadline: number | null;
+  myLayout: Layout | null;
+  opponentReady: boolean;
+  /** Only once the towers have been revealed. */
+  opponentLayout: Layout | null;
+  attackStartsAt: number | null;
+  shots: { mine: ShotRec[]; theirs: ShotRec[] };
+  nextRoundAt: number | null;
+}
+
 export type RoundWinner = "you" | "opp" | "tie";
 
 /** Everything the server sends. */
 export type ServerMsg =
+  | ResumeMsg
   | { t: "welcome"; guestId: string; name: string; country: string | null; serverTime: number }
   | { t: "pong"; ts: number; serverTime: number }
   | { t: "error"; code: ErrorCode; message: string }
