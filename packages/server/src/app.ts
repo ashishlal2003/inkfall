@@ -1,8 +1,11 @@
 import Fastify, { type FastifyInstance } from "fastify";
 import { WebSocketServer, type WebSocket } from "ws";
 import { initSim } from "@inkfall/sim";
+import { randomInt } from "node:crypto";
 import { Guests } from "./guests";
-import { ClientMsg, type ServerMsg } from "./protocol";
+import { DEFAULT_MATCH_CONFIG, Match, type MatchConfig, type Seat } from "./match";
+import { Matchmaker } from "./matchmaker";
+import { ClientMsg, type ErrorCode, type ServerMsg } from "./protocol";
 
 export interface ServerOptions {
   /** How often to ping each socket; a socket that missed the last ping is dropped. */
@@ -12,12 +15,19 @@ export interface ServerOptions {
   /** Per-connection rate limit: sustained messages per second, and burst size. */
   ratePerSec?: number;
   burst?: number;
+  /** Timings for builds, reveals, attacks and the grace period. Tests shorten them. */
+  match?: Partial<MatchConfig>;
+  /** Where the match seed comes from (tests fix it). */
+  seed?: () => number;
+  roomTtlMs?: number;
 }
 
 export interface InkfallServer {
   app: FastifyInstance;
   wss: WebSocketServer;
   guests: Guests;
+  matchmaker: Matchmaker;
+  matches: Set<Match>;
   /** Start listening. Port 0 picks a free one; returns the port. */
   listen(port: number, host?: string): Promise<number>;
   close(): Promise<void>;
@@ -26,14 +36,19 @@ export interface InkfallServer {
 interface Conn { ws: WebSocket; alive: boolean; guestId: string | null; tokens: number; lastRefill: number }
 
 export async function buildServer(opts: ServerOptions = {}): Promise<InkfallServer> {
-  const { heartbeatMs = 5000, maxPayloadBytes = 4096, ratePerSec = 20, burst = 40 } = opts;
+  const { heartbeatMs = 5000, maxPayloadBytes = 65_536, ratePerSec = 20, burst = 40 } = opts;
   await initSim(); // load the physics once; the referee (P3d) needs it
   const app = Fastify({ logger: false });
   const guests = new Guests();
   const conns = new Set<Conn>();
+  const connByGuest = new Map<string, Conn>();
+  const matchmaker = new Matchmaker(opts.roomTtlMs);
+  const matches = new Set<Match>();
+  const matchOf = new Map<string, Match>();
+  const matchCfg: MatchConfig = { ...DEFAULT_MATCH_CONFIG, ...opts.match };
   const wss = new WebSocketServer({ noServer: true, maxPayload: maxPayloadBytes });
 
-  app.get("/health", async () => ({ ok: true, uptimeSeconds: Math.round(process.uptime()), connections: conns.size }));
+  app.get("/health", async () => ({ ok: true, uptimeSeconds: Math.round(process.uptime()), connections: conns.size, matches: matches.size, waiting: matchmaker.queueLength }));
 
   // Only /ws upgrades to a WebSocket; anything else is refused.
   app.server.on("upgrade", (req, socket, head) => {
@@ -42,12 +57,33 @@ export async function buildServer(opts: ServerOptions = {}): Promise<InkfallServ
   });
 
   const send = (ws: WebSocket, m: ServerMsg) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(m)); };
+  const sendTo = (guestId: string, m: ServerMsg) => { const c = connByGuest.get(guestId); if (c) send(c.ws, m); };
+  const fail = (ws: WebSocket, code: ErrorCode, message: string) => send(ws, { t: "error", code, message });
+
+  function startMatch(aId: string, bId: string) {
+    const seatFor = (id: string): Seat => {
+      const g = guests.get(id)!;
+      return { guestId: id, name: g.name, country: g.country, send: (m) => sendTo(id, m) };
+    };
+    const match = new Match([seatFor(aId), seatFor(bId)], opts.seed?.() ?? randomInt(2 ** 32), matchCfg);
+    matches.add(match);
+    matchOf.set(aId, match); matchOf.set(bId, match);
+    match.start(() => { matches.delete(match); matchOf.delete(aId); matchOf.delete(bId); });
+  }
 
   wss.on("connection", (ws) => {
     const c: Conn = { ws, alive: true, guestId: null, tokens: burst, lastRefill: Date.now() };
     conns.add(c);
     ws.on("pong", () => { c.alive = true; });
-    ws.on("close", () => conns.delete(c));
+    ws.on("close", () => {
+      conns.delete(c);
+      if (c.guestId === null || connByGuest.get(c.guestId) !== c) return; // a newer connection already took over this guest
+      connByGuest.delete(c.guestId);
+      matchmaker.leave(c.guestId);
+      const m = matchOf.get(c.guestId);
+      const seat = m?.seatOf(c.guestId);
+      if (m && seat !== null && seat !== undefined) m.disconnected(seat);
+    });
     ws.on("error", () => ws.terminate());
 
     ws.on("message", (data, isBinary) => {
@@ -66,12 +102,52 @@ export async function buildServer(opts: ServerOptions = {}): Promise<InkfallServ
 
       if (msg.t === "hello") {
         const g = guests.identify(msg.guestId, msg.name, msg.country);
+        const old = connByGuest.get(g.guestId);
+        if (old && old !== c) { old.guestId = null; old.ws.close(4000, "replaced by a newer connection"); }
         c.guestId = g.guestId;
+        connByGuest.set(g.guestId, c);
         send(ws, { t: "welcome", guestId: g.guestId, name: g.name, country: g.country, serverTime: Date.now() });
         return;
       }
       if (c.guestId === null) { send(ws, { t: "error", code: "hello_first", message: "Say hello first." }); return; }
-      if (msg.t === "ping") send(ws, { t: "pong", ts: msg.ts, serverTime: Date.now() });
+      const me = c.guestId;
+      const busy = matchOf.has(me) || matchmaker.isWaiting(me);
+      switch (msg.t) {
+        case "ping": send(ws, { t: "pong", ts: msg.ts, serverTime: Date.now() }); break;
+        case "queue": {
+          if (busy) return fail(ws, "already_busy", "You are already waiting or in a match.");
+          const other = matchmaker.enqueue(me);
+          if (other === null) send(ws, { t: "queued" }); else startMatch(other, me);
+          break;
+        }
+        case "queue_leave": matchmaker.leave(me); break;
+        case "room_create": {
+          if (busy) return fail(ws, "already_busy", "You are already waiting or in a match.");
+          send(ws, { t: "room_created", code: matchmaker.createRoom(me) });
+          break;
+        }
+        case "room_join": {
+          if (busy) return fail(ws, "already_busy", "You are already waiting or in a match.");
+          const r = matchmaker.joinRoom(msg.code, me);
+          if ("error" in r) return fail(ws, r.error === "own_room" ? "already_busy" : "no_such_room", r.error === "own_room" ? "That is your own invite." : "That invite does not exist or has expired.");
+          startMatch(r.host, me);
+          break;
+        }
+        case "layout": {
+          const m = matchOf.get(me);
+          const seat = m?.seatOf(me);
+          if (!m || seat === null || seat === undefined) return fail(ws, "not_in_match", "You are not in a match.");
+          const err = m.submitLayout(seat, { strokes: msg.strokes, crown: msg.crown });
+          if (err === "wrong_phase") fail(ws, "wrong_phase", "Not the building phase."); else if (err) fail(ws, "bad_layout", err);
+          break;
+        }
+        case "leave": {
+          const m = matchOf.get(me);
+          const seat = m?.seatOf(me);
+          if (m && seat !== null && seat !== undefined) m.forfeit(seat, "The other player left."); else matchmaker.leave(me);
+          break;
+        }
+      }
     });
   });
 
@@ -86,7 +162,7 @@ export async function buildServer(opts: ServerOptions = {}): Promise<InkfallServ
   beat.unref();
 
   return {
-    app, wss, guests,
+    app, wss, guests, matchmaker, matches,
     async listen(port, host = "0.0.0.0") {
       await app.listen({ port, host });
       const addr = app.server.address();
@@ -94,6 +170,7 @@ export async function buildServer(opts: ServerOptions = {}): Promise<InkfallServ
     },
     async close() {
       clearInterval(beat);
+      for (const m of matches) m.dispose();
       for (const c of conns) c.ws.terminate();
       wss.close();
       await app.close();

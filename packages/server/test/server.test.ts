@@ -102,7 +102,7 @@ describe("bad input", () => {
   });
   it("closes a connection that sends a message bigger than the limit", async () => {
     const c = client(); await c.opened;
-    c.send(JSON.stringify({ t: "hello", name: "x".repeat(10_000) }));
+    c.send(JSON.stringify({ t: "hello", name: "x".repeat(70_000) }));
     expect(await c.closed).toBe(1009);
   });
   it("drops a connection that floods messages", async () => {

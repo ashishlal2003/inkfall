@@ -25,5 +25,7 @@ export class Guests {
     return guest;
   }
 
+  get(guestId: string): Guest | undefined { return this.byId.get(guestId); }
+
   get size(): number { return this.byId.size; }
 }
