@@ -41,7 +41,7 @@ It runs on phone and desktop, needs no sign-up, and the physics is **determinist
 | P1 | Playable sandbox: draw, crown, shoot | Done |
 | P2 | Home page, solo best-of-three, tower bank, flags, red zones | Done |
 | Next | Smarter solo bot: simulate practice shots on a copy of your tower, then pick one, with handicaps per difficulty | Planned |
-| P3 | Multiplayer server (Node, Fastify, WebSocket): matchmaking, best-of-three state machine, shot relay with input delay, server re-simulation of results, reconnects | Planned |
+| P3 | Multiplayer server (Node, Fastify, WebSocket). P3a skeleton (health, guest identity, heartbeat, limits) is done; next: matchmaking and invite links, best-of-three state machine, shot relay with input delay, server re-simulation of results, reconnects, multiplayer screens | In progress |
 | P4 | Postgres for results and ratings only, Redis, rate limits, load tests | Planned |
 | P5 | Polish and public launch | Planned |
 
@@ -57,7 +57,8 @@ npm run dev -w @inkfall/client      # http://localhost:5173
 ```
 
 ```bash
-npm test                            # simulation tests (Vitest)
+npm test                            # simulation and server tests (Vitest)
+npm run dev:server                  # multiplayer server on :8080 (health at /health, WebSocket at /ws)
 npm run typecheck                   # TypeScript, all packages
 npm run e2e                         # cross-browser determinism (Playwright; install browsers first with: npx playwright install chromium firefox)
 ```
@@ -68,7 +69,8 @@ To try it on your phone over Wi-Fi, run `npm run dev -w @inkfall/client -- --hos
 
 ```
 packages/
-  sim/      the deterministic simulation and shared rules (also used by the future server)
+  sim/      the deterministic simulation and shared rules (used by the client and the server)
+  server/   the multiplayer server (Fastify + ws)
   client/   the browser game (Vite, TypeScript, hand-written canvas, no framework)
   e2e/      Playwright determinism test and Node reference
 docs/       README artwork

@@ -6,9 +6,10 @@
     "packages/*"
   ],
   "scripts": {
-    "test": "npm run test -w @inkfall/sim",
-    "typecheck": "npm run typecheck -w @inkfall/sim && npm run typecheck -w @inkfall/client",
-    "e2e": "npm test -w @inkfall/e2e"
+    "test": "npm run test -w @inkfall/sim && npm run test -w @inkfall/server",
+    "typecheck": "npm run typecheck -w @inkfall/sim && npm run typecheck -w @inkfall/client && npm run typecheck -w @inkfall/server",
+    "e2e": "npm test -w @inkfall/e2e",
+    "dev:server": "npm run dev -w @inkfall/server"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0",
