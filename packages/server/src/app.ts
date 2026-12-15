@@ -20,6 +20,8 @@ export interface ServerOptions {
   /** Where the match seed comes from (tests fix it). */
   seed?: () => number;
   roomTtlMs?: number;
+  /** The clock matches use (tests fake it to step through ticks without waiting). */
+  now?: () => number;
 }
 
 export interface InkfallServer {
@@ -65,7 +67,7 @@ export async function buildServer(opts: ServerOptions = {}): Promise<InkfallServ
       const g = guests.get(id)!;
       return { guestId: id, name: g.name, country: g.country, send: (m) => sendTo(id, m) };
     };
-    const match = new Match([seatFor(aId), seatFor(bId)], opts.seed?.() ?? randomInt(2 ** 32), matchCfg);
+    const match = new Match([seatFor(aId), seatFor(bId)], opts.seed?.() ?? randomInt(2 ** 32), matchCfg, opts.now);
     matches.add(match);
     matchOf.set(aId, match); matchOf.set(bId, match);
     match.start(() => { matches.delete(match); matchOf.delete(aId); matchOf.delete(bId); });
@@ -139,6 +141,13 @@ export async function buildServer(opts: ServerOptions = {}): Promise<InkfallServ
           if (!m || seat === null || seat === undefined) return fail(ws, "not_in_match", "You are not in a match.");
           const err = m.submitLayout(seat, { strokes: msg.strokes, crown: msg.crown });
           if (err === "wrong_phase") fail(ws, "wrong_phase", "Not the building phase."); else if (err) fail(ws, "bad_layout", err);
+          break;
+        }
+        case "shot": {
+          const m = matchOf.get(me);
+          const seat = m?.seatOf(me);
+          if (!m || seat === null || seat === undefined) return fail(ws, "not_in_match", "You are not in a match.");
+          m.handleShot(seat, { tick: msg.tick, angle: msg.angle, power: msg.power });
           break;
         }
         case "leave": {

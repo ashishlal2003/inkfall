@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { ATTACK_SECONDS, BUILD_SECONDS, ROUNDS, SETTLE_TICKS, TICK_RATE, validateLayout, zonesForRound } from "@inkfall/sim";
-import type { Layout, PlayerInfo, RoundWinner, ServerMsg } from "./protocol";
+import { ATTACK_SECONDS, ATTACK_TICKS, BUILD_SECONDS, COOLDOWN_TICKS, INPUT_DELAY_TICKS, ROUNDS, SETTLE_TICKS, TICK_RATE, validateLayout, validateShot, zonesForRound, type Shot } from "@inkfall/sim";
+import type { Layout, PlayerInfo, RoundWinner, ServerMsg, ShotRejection } from "./protocol";
+
+/** How far a shooter's clock estimate may be off before we call a shot too early (12 ticks = 200 ms). */
+export const CLOCK_SLOP_TICKS = 12;
 
 export interface Seat extends PlayerInfo {
   guestId: string;
@@ -39,6 +42,9 @@ export class Match {
   round = 0;
   readonly score: [number, number] = [0, 0];
   private layouts: (Layout | null)[] = [null, null];
+  private attackStartAt = 0;
+  /** Every accepted shot this round, per shooter. Seat i's shots land on seat 1-i's tower. The referee (P3d) replays these. */
+  private shots: [Shot[], Shot[]] = [[], []];
   private timer: ReturnType<typeof setTimeout> | null = null;
   private graceTimers: (ReturnType<typeof setTimeout> | null)[] = [null, null];
   private onOver: () => void = () => {};
@@ -62,6 +68,7 @@ export class Match {
   private startRound(): void {
     this.phase = "build";
     this.layouts = [null, null];
+    this.shots = [[], []];
     const cfg = ROUNDS[this.round]!;
     const deadline = this.now() + this.cfg.buildMs;
     for (const i of [0, 1] as const) this.to(i, { t: "round_start", round: this.round, ink: cfg.ink, ammo: cfg.ammo, buildDeadline: deadline });
@@ -90,12 +97,37 @@ export class Match {
   private reveal(): void {
     this.phase = "reveal";
     const attackStartsAt = this.now() + this.cfg.revealMs;
+    this.attackStartAt = attackStartsAt;
     this.to(0, { t: "reveal", opponentLayout: this.layouts[1]!, attackStartsAt });
     this.to(1, { t: "reveal", opponentLayout: this.layouts[0]!, attackStartsAt });
     this.set(this.cfg.revealMs, () => {
       this.phase = "attack";
       this.set(this.cfg.attackMs, () => this.endRound("tie", "Time is up and no crown fell."));
     });
+  }
+
+  shotsOf(i: 0 | 1): readonly Shot[] { return this.shots[i]; }
+
+  /** The attack tick right now by the server clock (0 at attackStartsAt). */
+  currentTick(): number { return Math.floor(((this.now() - this.attackStartAt) * TICK_RATE) / 1000 + 1e-6); } // 1e-6 absorbs float error such as 99.9999999
+
+  /**
+   * A player fires. `tick` is when it takes effect on both screens (the shooter already added INPUT_DELAY_TICKS).
+   * Accepted shots are relayed to the opponent; a refused shot is reported back so the shooter can undo it.
+   */
+  handleShot(i: 0 | 1, shot: Shot): void {
+    const reject = (reason: ShotRejection) => this.to(i, { t: "shot_rejected", tick: shot.tick, reason });
+    if (this.phase !== "attack") return reject("not_attacking");
+    if (!validateShot(shot.angle, shot.power).ok || !Number.isInteger(shot.tick) || shot.tick < 0 || shot.tick >= ATTACK_TICKS) return reject("bad_shot");
+    const mine = this.shots[i];
+    if (mine.length >= ROUNDS[this.round]!.ammo) return reject("no_ammo");
+    const last = mine[mine.length - 1];
+    if (last && shot.tick - last.tick < COOLDOWN_TICKS) return reject("cooldown");
+    const now = this.currentTick();
+    if (shot.tick < now) return reject("late"); // the opponent's screen has already passed this tick
+    if (shot.tick > now + INPUT_DELAY_TICKS + CLOCK_SLOP_TICKS) return reject("too_early");
+    mine.push({ tick: shot.tick, angle: shot.angle, power: shot.power });
+    this.to((1 - i) as 0 | 1, { t: "shot", tick: shot.tick, angle: shot.angle, power: shot.power });
   }
 
   /** Decide a round. 0 or 1 = that seat won; "tie" = nobody scores, move on; "draw" = both fell together, replay the round. */

@@ -41,7 +41,7 @@ It runs on phone and desktop, needs no sign-up, and the physics is **determinist
 | P1 | Playable sandbox: draw, crown, shoot | Done |
 | P2 | Home page, solo best-of-three, tower bank, flags, red zones | Done |
 | Next | Smarter solo bot: simulate practice shots on a copy of your tower, then pick one, with handicaps per difficulty | Planned |
-| P3 | Multiplayer server (Node, Fastify, WebSocket). P3a skeleton and P3b matchmaking (queue, invite codes) with the best-of-three match flow are done; next: shot relay with input delay, server re-simulation of results, reconnects, multiplayer screens | In progress |
+| P3 | Multiplayer server (Node, Fastify, WebSocket). P3a skeleton, P3b matchmaking (queue, invite codes) with the best-of-three match flow, and P3c shot relay with input delay are done; next: server re-simulation of results (the referee), reconnects, multiplayer screens | In progress |
 | P4 | Postgres for results and ratings only, Redis, rate limits, load tests | Planned |
 | P5 | Polish and public launch | Planned |
 

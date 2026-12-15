@@ -73,6 +73,24 @@ export const BUILD_SECONDS = 20;
 export const ATTACK_SECONDS = 45;
 export const ATTACK_TICKS = ATTACK_SECONDS * 60;
 
+/** Shot limits, shared by the aim UI, the bot, and the server's validation. */
+export const SHOT_ANGLE_MAX = 80; // whole degrees above horizontal, 0 to 80
+export const SHOT_POWER_MIN = 10; // whole numbers, 10 to 100
+export const SHOT_POWER_MAX = 100;
+export const COOLDOWN_TICKS = 30; // between two shots from the same player (0.5 s)
+/**
+ * Multiplayer: a shot fired at tick T takes effect at T + INPUT_DELAY_TICKS on BOTH screens, so the opponent has time to
+ * receive it. It must exceed the real network trip (shooter to server to opponent). PROVISIONAL: 12 ticks = 200 ms is a
+ * placeholder until it is set from measurements (`npm run latency -w @inkfall/server`, DESIGN.md D29).
+ */
+export const INPUT_DELAY_TICKS = 12;
+
+export function validateShot(angle: number, power: number): Check {
+  if (!Number.isInteger(angle) || angle < 0 || angle > SHOT_ANGLE_MAX) return { ok: false, reason: "Bad angle." };
+  if (!Number.isInteger(power) || power < SHOT_POWER_MIN || power > SHOT_POWER_MAX) return { ok: false, reason: "Bad power." };
+  return { ok: true };
+}
+
 export interface RoundConfig {
   ink: number;
   ammo: number;

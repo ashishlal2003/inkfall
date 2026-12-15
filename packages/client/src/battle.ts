@@ -1,10 +1,9 @@
-import { ATTACK_TICKS, GRAVITY, LAUNCH_X_PX, LAUNCH_Y_PX, ROUNDS, SETTLE_TICKS, SPEED_PER_POWER, Sim, TICK_RATE, type Layout, type BankTower, type Shot, type Zone } from "@inkfall/sim";
+import { ATTACK_TICKS, COOLDOWN_TICKS, GRAVITY, LAUNCH_X_PX, LAUNCH_Y_PX, ROUNDS, SETTLE_TICKS, SPEED_PER_POWER, Sim, TICK_RATE, type Layout, type BankTower, type Shot, type Zone } from "@inkfall/sim";
 import { AI_BADGE } from "./players";
 import { drawBackdrop, drawCrown, drawShots, drawStrokes, fitCanvas, toWorld } from "./draw";
 
 /** win/lose: a crown fell. draw: both fell together (replay the round). tie: both sides ran out of shots, nobody scores. */
 export type Outcome = "win" | "lose" | "draw" | "tie";
-const COOLDOWN_TICKS = 30;
 const QUIET_TICKS_FOR_TIE = 60; // 1 s of stillness
 const MAX_PULL_PX = 120;
 

@@ -18,6 +18,7 @@ export const ClientMsg = z.discriminatedUnion("t", [
   z.object({ t: z.literal("room_create") }),
   z.object({ t: z.literal("room_join"), code: ROOM_CODE }),
   z.object({ t: z.literal("layout"), strokes: LayoutSchema.shape.strokes, crown: LayoutSchema.shape.crown }),
+  z.object({ t: z.literal("shot"), tick: Num, angle: Num, power: Num }),
   z.object({ t: z.literal("leave") }),
 ]);
 export type ClientMsg = z.infer<typeof ClientMsg>;
@@ -37,9 +38,14 @@ export type ServerMsg =
   | { t: "round_start"; round: number; ink: number; ammo: number; buildDeadline: number }
   | { t: "opponent_ready" }
   | { t: "reveal"; opponentLayout: Layout; attackStartsAt: number }
+  | { t: "shot"; tick: number; angle: number; power: number }
+  | { t: "shot_rejected"; tick: number; reason: ShotRejection }
   | { t: "round_result"; winner: RoundWinner; reason: string; score: { you: number; opp: number }; nextRoundAt: number | null }
   | { t: "match_over"; winner: RoundWinner; reason: string; score: { you: number; opp: number } }
   | { t: "opponent_status"; connected: boolean; graceUntil: number | null };
+
+/** late: arrived after its tick by the server clock. too_early: scheduled further ahead than the delay allows. */
+export type ShotRejection = "late" | "too_early" | "no_ammo" | "cooldown" | "bad_shot" | "not_attacking";
 
 export type ErrorCode =
   | "bad_json" | "bad_message" | "hello_first" | "rate_limited"
