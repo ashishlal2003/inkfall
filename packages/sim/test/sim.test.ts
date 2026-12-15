@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { cosDeg, inAnyZone, initSim, runReplay, shotsA, shotsB, simplify, sinDeg, towerA, zonesForRound, type Layout, type Zone } from "../src";
+import { cosDeg, inAnyZone, initSim, refereeRound, runReplay, shotsA, shotsB, simplify, sinDeg, towerA, verdictText, zonesForRound, type Layout, type Zone } from "../src";
 
 beforeAll(async () => { await initSim(); });
 
@@ -213,5 +213,59 @@ describe("separate bodies for strokes that only rest on each other", () => {
   it("overlapping and crossing strokes still hold (they are welded, not shoved apart)", () => {
     expect(run({ strokes: [...posts, [[240, 152], [400, 152]]], crown: { x: 320, y: 130 } })).toBe(true);
     expect(run({ strokes: [...posts, [[250, 350], [390, 160]], [[390, 350], [250, 160]], [[240, 152], [400, 152]]], crown: { x: 320, y: 130 } })).toBe(true);
+  });
+});
+
+describe("referee", () => {
+  const stable = (crownY: number) => ({ strokes: [[[320, 356], [320, crownY + 20]] as [number, number][]], crown: { x: 320, y: crownY } });
+  const tall = stable(100), short = stable(150);
+  const base = { zones: [] as Zone[], ammo: 5 };
+
+  it("with no shots, time-out gives it to the higher crown, and equal heights is a draw", () => {
+    const hi = refereeRound({ ...base, layouts: [tall, short], shots: [[], []] })!;
+    expect(hi).toMatchObject({ winner: 0, kind: "timeout", endTick: 2700 });
+    const lo = refereeRound({ ...base, layouts: [short, tall], shots: [[], []] })!;
+    expect(lo.winner).toBe(1);
+    expect(refereeRound({ ...base, layouts: [tall, tall], shots: [[], []] })!.winner).toBe("draw");
+  });
+  it("a shot that topples the tower loses it the round, and the fall tick matches the single-tower replay", () => {
+    const v = refereeRound({ ...base, layouts: [towerA, tall], shots: [[], shotsA] })!;
+    expect(v).toMatchObject({ winner: 1, kind: "fall" });
+    expect(v.fell).toEqual(["ground", null]);
+    expect(v.endTick).toBe(runReplay(towerA, shotsA).crownFellAtTick! + 1);
+  });
+  it("shots fired by a seat land on the OTHER seat's tower, never their own", () => {
+    const v = refereeRound({ ...base, layouts: [towerA, tall], shots: [shotsA, []] })!;
+    expect(v.winner).not.toBe(1); // seat 0 fired at seat 1's tall post, so towerA stays untouched
+    expect(v.fell[0]).toBeNull();
+  });
+  it("both crowns falling on the same tick is a draw", () => {
+    const lowCrown = { strokes: [[[200, 356], [440, 356]] as [number, number][]], crown: { x: 320, y: 340 } };
+    const v = refereeRound({ ...base, layouts: [lowCrown, lowCrown], shots: [[], []] })!;
+    expect(v).toMatchObject({ winner: "draw", kind: "fall", fell: ["low", "low"] });
+    expect(verdictText(v, 0)).toBe("Your crown stayed below the red line for 2 seconds. Their crown stayed below the red line for 2 seconds.");
+  });
+  it("a crown resting in a red zone loses, and the text says so from each player's side", () => {
+    const zones = [{ x0: 280, y0: 60, x1: 360, y1: 130 }];
+    const v = refereeRound({ ...base, zones, layouts: [tall, short], shots: [[], []] })!;
+    expect(v).toMatchObject({ winner: 1, kind: "fall", fell: ["zone", null] });
+    expect(verdictText(v, 0)).toBe("Your crown stayed in a red zone for 2 seconds.");
+    expect(verdictText(v, 1)).toBe("Their crown stayed in a red zone for 2 seconds.");
+  });
+  it("once everyone is out of shots and still for 1 s, it is a tie, well before the time-out", () => {
+    const weak = (tick: number) => ({ tick, angle: 3, power: 20 });
+    const v = refereeRound({ ...base, ammo: 1, layouts: [tall, tall], shots: [[weak(10)], [weak(10)]] })!;
+    expect(v).toMatchObject({ winner: "tie", kind: "stalemate" });
+    expect(v.endTick).toBeLessThan(1000);
+  });
+  it("untilTick answers 'is it over by then?': null while the round is still going", () => {
+    const input = { ...base, layouts: [towerA, tall] as const, shots: [[], shotsA] as const };
+    expect(refereeRound(input, 100)).toBeNull();
+    expect(refereeRound(input, 230)).toMatchObject({ winner: 1, kind: "fall" });
+    expect(refereeRound({ ...base, layouts: [tall, short], shots: [[], []] }, 2000)).toBeNull();
+  });
+  it("is deterministic: same input, same verdict", () => {
+    const input = { ...base, layouts: [towerA, tall] as const, shots: [[], shotsA] as const };
+    expect(refereeRound(input)).toEqual(refereeRound(input));
   });
 });

@@ -150,6 +150,13 @@ export async function buildServer(opts: ServerOptions = {}): Promise<InkfallServ
           m.handleShot(seat, { tick: msg.tick, angle: msg.angle, power: msg.power });
           break;
         }
+        case "claim": {
+          const m = matchOf.get(me);
+          const seat = m?.seatOf(me);
+          if (!m || seat === null || seat === undefined) return fail(ws, "not_in_match", "You are not in a match.");
+          m.handleClaim(seat, msg.tick);
+          break;
+        }
         case "leave": {
           const m = matchOf.get(me);
           const seat = m?.seatOf(me);

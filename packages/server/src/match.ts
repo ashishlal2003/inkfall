@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { ATTACK_SECONDS, ATTACK_TICKS, BUILD_SECONDS, COOLDOWN_TICKS, INPUT_DELAY_TICKS, ROUNDS, SETTLE_TICKS, TICK_RATE, validateLayout, validateShot, zonesForRound, type Shot } from "@inkfall/sim";
+import { ATTACK_SECONDS, ATTACK_TICKS, BUILD_SECONDS, COOLDOWN_TICKS, INPUT_DELAY_TICKS, ROUNDS, SETTLE_TICKS, TICK_RATE, refereeRound, validateLayout, validateShot, verdictText, zonesForRound, type Shot, type Verdict } from "@inkfall/sim";
 import type { Layout, PlayerInfo, RoundWinner, ServerMsg, ShotRejection } from "./protocol";
 
 /** How far a shooter's clock estimate may be off before we call a shot too early (12 ticks = 200 ms). */
 export const CLOCK_SLOP_TICKS = 12;
+/** A claim may name a tick this far ahead of the server clock (the claimer's clock estimate can be a little fast). */
+export const CLAIM_SLOP_TICKS = 6;
 
 export interface Seat extends PlayerInfo {
   guestId: string;
@@ -17,6 +19,11 @@ export interface MatchConfig {
   attackMs: number;
   nextRoundMs: number;
   graceMs: number;
+  /** Extra time after the 45 s attack before the server decides on its own, so a last-second claim can arrive first. */
+  endSlackMs: number;
+  /** Least time between two claims from one player, and the most per round. Each claim costs a replay. */
+  claimIntervalMs: number;
+  maxClaims: number;
 }
 
 /** Real timings. The build deadline gets a little extra so a layout sent at the last second still arrives in time. */
@@ -26,6 +33,9 @@ export const DEFAULT_MATCH_CONFIG: MatchConfig = {
   attackMs: ATTACK_SECONDS * 1000,
   nextRoundMs: 3000,
   graceMs: 15_000,
+  endSlackMs: 1500,
+  claimIntervalMs: 1000,
+  maxClaims: 8,
 };
 
 export type Phase = "build" | "reveal" | "attack" | "between" | "over";
@@ -43,6 +53,8 @@ export class Match {
   readonly score: [number, number] = [0, 0];
   private layouts: (Layout | null)[] = [null, null];
   private attackStartAt = 0;
+  private claims: [number, number] = [0, 0];
+  private lastClaimAt: [number, number] = [-Infinity, -Infinity];
   /** Every accepted shot this round, per shooter. Seat i's shots land on seat 1-i's tower. The referee (P3d) replays these. */
   private shots: [Shot[], Shot[]] = [[], []];
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -69,6 +81,8 @@ export class Match {
     this.phase = "build";
     this.layouts = [null, null];
     this.shots = [[], []];
+    this.claims = [0, 0];
+    this.lastClaimAt = [-Infinity, -Infinity];
     const cfg = ROUNDS[this.round]!;
     const deadline = this.now() + this.cfg.buildMs;
     for (const i of [0, 1] as const) this.to(i, { t: "round_start", round: this.round, ink: cfg.ink, ammo: cfg.ammo, buildDeadline: deadline });
@@ -102,7 +116,8 @@ export class Match {
     this.to(1, { t: "reveal", opponentLayout: this.layouts[0]!, attackStartsAt });
     this.set(this.cfg.revealMs, () => {
       this.phase = "attack";
-      this.set(this.cfg.attackMs, () => this.endRound("tie", "Time is up and no crown fell."));
+      // If nobody claims an ending, the server decides on its own once the attack time (plus a little slack) has passed.
+      this.set(this.cfg.attackMs + this.cfg.endSlackMs, () => this.decideFromReplay(ATTACK_TICKS));
     });
   }
 
@@ -130,8 +145,40 @@ export class Match {
     this.to((1 - i) as 0 | 1, { t: "shot", tick: shot.tick, angle: shot.angle, power: shot.power });
   }
 
+  /** Replay the round from the stored drawings and shots up to `untilTick`. Returns the verdict, or null if it is still going. */
+  private replay(untilTick: number): Verdict | null {
+    const [l0, l1] = this.layouts;
+    if (!l0 || !l1) return null;
+    return refereeRound(
+      { layouts: [l0, l1], shots: this.shots, zones: zonesForRound(this.seed, this.round), ammo: ROUNDS[this.round]!.ammo },
+      untilTick,
+    );
+  }
+
+  private decideFromReplay(untilTick: number): Verdict | null {
+    const v = this.replay(untilTick);
+    if (v) this.endRound(v.winner, [verdictText(v, 0), verdictText(v, 1)]);
+    return v;
+  }
+
+  /**
+   * A phone says "the round is over at this tick". It is only a claim: the server replays and decides. If the replay says the
+   * round is still going, the claim is refused. The verdict always comes from the replay, never from the claim.
+   */
+  handleClaim(i: 0 | 1, tick: number): void {
+    const refuse = (reason: "not_over" | "too_many" | "not_attacking") => this.to(i, { t: "claim_rejected", tick, reason });
+    if (this.phase !== "attack") return refuse("not_attacking");
+    const t = this.now();
+    // Every claim costs a replay, so a cheater cannot be allowed to spam them.
+    if (this.claims[i] >= this.cfg.maxClaims || t - this.lastClaimAt[i] < this.cfg.claimIntervalMs) return refuse("too_many");
+    this.claims[i]++;
+    this.lastClaimAt[i] = t;
+    const until = Math.min(Number.isFinite(tick) ? Math.floor(tick) : 0, this.currentTick() + CLAIM_SLOP_TICKS, ATTACK_TICKS);
+    if (until <= 0 || !this.decideFromReplay(until)) refuse("not_over");
+  }
+
   /** Decide a round. 0 or 1 = that seat won; "tie" = nobody scores, move on; "draw" = both fell together, replay the round. */
-  endRound(result: Result, reason: string): void {
+  endRound(result: Result, reason: string | readonly [string, string]): void {
     if (this.phase === "over" || this.phase === "between") return;
     this.clear();
     this.phase = "between";
@@ -141,7 +188,7 @@ export class Match {
     const nextRoundAt = over ? null : this.now() + this.cfg.nextRoundMs;
     for (const i of [0, 1] as const) {
       const winner: RoundWinner = result === "tie" || result === "draw" ? "tie" : result === i ? "you" : "opp";
-      this.to(i, { t: "round_result", winner, reason, score: this.scoreFor(i), nextRoundAt });
+      this.to(i, { t: "round_result", winner, reason: typeof reason === "string" ? reason : reason[i], score: this.scoreFor(i), nextRoundAt });
     }
     if (over) {
       const w = this.score[0] === this.score[1] ? "tie" : this.score[0] > this.score[1] ? 0 : 1;
@@ -152,11 +199,11 @@ export class Match {
 
   private scoreFor(i: 0 | 1) { return { you: this.score[i], opp: this.score[(1 - i) as 0 | 1] }; }
 
-  private finish(winner: 0 | 1 | "tie", reason: string): void {
+  private finish(winner: 0 | 1 | "tie", reason: string | readonly [string, string]): void {
     this.clear();
     for (const g of this.graceTimers) if (g) clearTimeout(g);
     this.phase = "over";
-    for (const i of [0, 1] as const) this.to(i, { t: "match_over", winner: winner === "tie" ? "tie" : winner === i ? "you" : "opp", reason, score: this.scoreFor(i) });
+    for (const i of [0, 1] as const) this.to(i, { t: "match_over", winner: winner === "tie" ? "tie" : winner === i ? "you" : "opp", reason: typeof reason === "string" ? reason : reason[i], score: this.scoreFor(i) });
     this.onOver();
   }
 

@@ -8,7 +8,7 @@ let port: number;
 const sockets: WebSocket[] = [];
 afterEach(async () => { for (const w of sockets.splice(0)) w.terminate(); await srv?.close(); });
 
-const FAST = { buildMs: 400, revealMs: 120, attackMs: 300, nextRoundMs: 120, graceMs: 300 };
+const FAST = { buildMs: 400, revealMs: 120, attackMs: 300, nextRoundMs: 120, graceMs: 300, endSlackMs: 50 };
 async function start(opts: ServerOptions = {}) {
   srv = await buildServer({ match: FAST, seed: () => 12345, ...opts });
   port = await srv.listen(0, "127.0.0.1");
@@ -225,13 +225,17 @@ describe("rounds and results", () => {
     a.send({ t: "queue" });
     expect((await a.next("queued")).t).toBe("queued"); // free to play again
   });
-  it("an attack with no result ends in a tie when time is up (until the referee exists, P3d)", async () => {
+  it("with no claims, the server decides on its own after the attack time: the replay is the verdict", async () => {
     await start();
     const [a, b] = await matchedPair();
+    // Both crowns start below the red line, so both fall on the same tick: a draw, which replays the round.
     a.send({ t: "layout", ...TOWER }); b.send({ t: "layout", ...TOWER });
     await a.next("reveal");
     const r = await a.next("round_result");
-    expect(r).toMatchObject({ winner: "tie", reason: "Time is up and no crown fell." });
+    expect(r.winner).toBe("tie");
+    expect(r.reason).toBe("Your crown stayed below the red line for 2 seconds. Their crown stayed below the red line for 2 seconds.");
+    expect((await a.next("round_start")).round).toBe(0); // a draw replays the same round
+    expect(b.log.length).toBeGreaterThan(0);
   });
   it("a draw replays the same round; a tie moves on", async () => {
     await start();

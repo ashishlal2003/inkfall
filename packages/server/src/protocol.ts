@@ -19,6 +19,7 @@ export const ClientMsg = z.discriminatedUnion("t", [
   z.object({ t: z.literal("room_join"), code: ROOM_CODE }),
   z.object({ t: z.literal("layout"), strokes: LayoutSchema.shape.strokes, crown: LayoutSchema.shape.crown }),
   z.object({ t: z.literal("shot"), tick: Num, angle: Num, power: Num }),
+  z.object({ t: z.literal("claim"), tick: Num }),
   z.object({ t: z.literal("leave") }),
 ]);
 export type ClientMsg = z.infer<typeof ClientMsg>;
@@ -40,6 +41,7 @@ export type ServerMsg =
   | { t: "reveal"; opponentLayout: Layout; attackStartsAt: number }
   | { t: "shot"; tick: number; angle: number; power: number }
   | { t: "shot_rejected"; tick: number; reason: ShotRejection }
+  | { t: "claim_rejected"; tick: number; reason: "not_over" | "too_many" | "not_attacking" }
   | { t: "round_result"; winner: RoundWinner; reason: string; score: { you: number; opp: number }; nextRoundAt: number | null }
   | { t: "match_over"; winner: RoundWinner; reason: string; score: { you: number; opp: number } }
   | { t: "opponent_status"; connected: boolean; graceUntil: number | null };
